@@ -320,6 +320,12 @@ export function renderStockDetailPage(input: {
       </table>
     </div>
 
+    <div class="card" style="margin-bottom:20px;">
+      <h3 style="margin-top:0;">Embed Live Widget</h3>
+      <p class="metric-sub" style="margin:0 0 8px;">Drop this live quote badge into any Substack, blog, or newsletter (auto-updates with latest Solana gap):</p>
+      <pre style="white-space:pre-wrap;font-size:0.8rem;background:var(--surface-alt);padding:10px;border-radius:6px;overflow-x:auto;">&lt;iframe src="/embed/${escHtml(spec.symbol)}" title="Weekend Tape ${escHtml(spec.symbol)}" width="420" height="86" style="border:0;"&gt;&lt;/iframe&gt;</pre>
+    </div>
+
     <div class="card">
       <h3>Statistical Detail</h3>
       <p class="metric-sub" style="margin:0;">
