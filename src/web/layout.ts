@@ -31,12 +31,12 @@ export function fmtNum(val: number | null | undefined, digits = 2): string {
 
 export function renderPageShell(options: {
   title: string;
-  activeNav: "home" | "live" | "notes" | "methodology";
+  activeNav: "home" | "overnight" | "events" | "live" | "notes" | "methodology";
   bodyHtml: string;
   ogImageUrl?: string | null;
   ogDescription?: string | null;
 }): string {
-  const navItem = (href: string, label: string, key: "home" | "live" | "notes" | "methodology") => {
+  const navItem = (href: string, label: string, key: "home" | "overnight" | "events" | "live" | "notes" | "methodology") => {
     const active = options.activeNav === key;
     return `<a href="${href}" class="nav-link${active ? " active" : ""}"${active ? ' aria-current="page"' : ""}>${escHtml(label)}</a>`;
   };
@@ -304,7 +304,9 @@ export function renderPageShell(options: {
         <span class="brand-tag">Solana x Wall Street</span>
       </a>
       <nav aria-label="Primary">
-        ${navItem("/", "Leaderboard", "home")}
+        ${navItem("/", "Weekends", "home")}
+        ${navItem("/overnight", "Overnight", "overnight")}
+        ${navItem("/events", "Events", "events")}
         ${navItem("/live", "Live Tape", "live")}
         ${navItem("/notes", "Monday Notes", "notes")}
         ${navItem("/methodology", "Methodology", "methodology")}

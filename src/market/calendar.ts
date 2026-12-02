@@ -204,6 +204,41 @@ export function buildWeekendWindows(startDateStr: string, endDateStr: string): W
   return windows;
 }
 
+/**
+ * Builds weekday overnight market-closure windows between adjacent NYSE trading days
+ * (gapDays < 3, e.g. Mon->Tue, Tue->Wed, Wed->Thu, Thu->Fri).
+ */
+export function buildOvernightWindows(startDateStr: string, endDateStr: string): WeekendWindow[] {
+  const days = listTradingDays(startDateStr, endDateStr);
+  const windows: WeekendWindow[] = [];
+
+  for (let i = 0; i < days.length - 1; i += 1) {
+    const prev = days[i];
+    const next = days[i + 1];
+    const gapDays = diffCalendarDays(prev, next);
+    if (gapDays >= 3) continue;
+
+    const closeUtcMs = marketCloseUtcMs(prev);
+    const openUtcMs = marketOpenUtcMs(next);
+    const durationHours = Number(((openUtcMs - closeUtcMs) / 3_600_000).toFixed(2));
+    const earlyNote = NYSE_EARLY_CLOSES[prev] ?? null;
+
+    windows.push({
+      id: `${prev}_overnight_${next}`,
+      closeDateEt: prev,
+      openDateEt: next,
+      closeUtcMs,
+      openUtcMs,
+      durationHours,
+      isEarlyClose: earlyNote !== null,
+      isExtendedHoliday: gapDays === 2,
+      holidayNote: earlyNote,
+    });
+  }
+
+  return windows;
+}
+
 export function getActiveOrUpcomingWeekendWindow(nowMs = Date.now()): {
   status: "open_market" | "weekend_live";
   currentWindow: WeekendWindow;
