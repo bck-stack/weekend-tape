@@ -41,7 +41,7 @@ async function seedTslaStore() {
   return store;
 }
 
-describe("Study features", () => {
+describe("Overnight, events, embed and Monday thread features", () => {
   it("builds weekday overnight windows (~4x frequency) and evaluates overnight checkpoints", async () => {
     const overnight = buildOvernightWindows("2026-11-01", "2026-12-01");
     expect(overnight.length).toBeGreaterThanOrEqual(14);
