@@ -2,11 +2,16 @@ import { CoinGeckoClient, type CoinGeckoMode } from "./coingecko/client.js";
 import { NYSE_CALENDAR_SOURCE_URL } from "./market/calendar.js";
 import { YahooFinanceClient } from "./market/yahoo.js";
 import { DEFAULT_PREOPEN_HOURS, summarizeTokenAccuracy } from "./metrics/engine.js";
+import {
+  generateAndStoreMondayNote,
+  renderMondayShareCardSvg,
+} from "./notes/mondayNote.js";
 import { createTapeStore, type TapeStore } from "./storage/tapeStore.js";
 import { buildLiveTapeSnapshot, syncUniverseHistory } from "./sync/backfill.js";
 import { getTokenBySymbol, getTokensForUnderlying, TOKEN_UNIVERSE } from "./universe/tokens.js";
 import { renderDashboardPage, renderLiveTapePage } from "./web/dashboard.js";
 import { renderPageShell } from "./web/layout.js";
+import { renderNotesArchivePage, renderSingleNotePage } from "./web/notesPage.js";
 import { renderStockDetailPage } from "./web/stockPage.js";
 
 export interface Env {
@@ -36,13 +41,23 @@ export function buildClients(env: Env): {
 export async function runScheduledSync(env: Env, full = false) {
   const store = createTapeStore(env.TAPE_DB);
   const { coingecko, yahoo, preOpenHours } = buildClients(env);
-  return syncUniverseHistory({
+  const run = await syncUniverseHistory({
     store,
     coingecko,
     yahoo,
     full,
     preOpenHours,
   });
+  try {
+    await generateAndStoreMondayNote({
+      store,
+      openRouterApiKey: env.OPENROUTER_API_KEY,
+      openRouterModel: env.OPENROUTER_MODEL,
+    });
+  } catch {
+    // No completed windows available yet; skip auto-note cleanly
+  }
+  return run;
 }
 
 async function loadLeaderboardData(store: TapeStore) {
@@ -193,6 +208,84 @@ export async function handleRequest(
       sibling: siblingSummary ? { spec: siblingSummary.spec, summary: siblingSummary } : null,
     });
     return new Response(html, {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
+  }
+
+  if (url.pathname === "/api/notes") {
+    const notes = await store.listMondayNotes();
+    return Response.json({ ok: true, count: notes.length, notes });
+  }
+
+  if (url.pathname === "/api/notes/generate" && request.method === "POST") {
+    const windowId = url.searchParams.get("window") ?? undefined;
+    try {
+      const note = await generateAndStoreMondayNote({
+        store,
+        windowId,
+        openRouterApiKey: env.OPENROUTER_API_KEY,
+        openRouterModel: env.OPENROUTER_MODEL,
+      });
+      return Response.json({ ok: true, note });
+    } catch (err) {
+      return Response.json(
+        { ok: false, error: err instanceof Error ? err.message : String(err) },
+        { status: 400 }
+      );
+    }
+  }
+
+  if (url.pathname === "/notes") {
+    const [notes, gaps] = await Promise.all([
+      store.listMondayNotes(),
+      store.listWeekendGaps({ status: "complete" }),
+    ]);
+    const windowIds = [...new Set(gaps.map((g) => g.windowId))];
+    return new Response(renderNotesArchivePage({ notes, availableWindowIds: windowIds }), {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
+  }
+
+  if (url.pathname.startsWith("/notes/") && url.pathname.endsWith("/card.svg")) {
+    const rawId = url.pathname.slice("/notes/".length, -"/card.svg".length);
+    const id = decodeURIComponent(rawId);
+    let note = await store.getMondayNote(id);
+    if (!note) {
+      try {
+        note = await generateAndStoreMondayNote({
+          store,
+          windowId: id,
+          openRouterApiKey: env.OPENROUTER_API_KEY,
+          openRouterModel: env.OPENROUTER_MODEL,
+        });
+      } catch {
+        return new Response("Share card not found", { status: 404 });
+      }
+    }
+    return new Response(renderMondayShareCardSvg(note), {
+      status: 200,
+      headers: { "content-type": "image/svg+xml; charset=utf-8" },
+    });
+  }
+
+  if (url.pathname.startsWith("/notes/")) {
+    const id = decodeURIComponent(url.pathname.slice("/notes/".length));
+    let note = await store.getMondayNote(id);
+    if (!note) {
+      try {
+        note = await generateAndStoreMondayNote({
+          store,
+          windowId: id,
+          openRouterApiKey: env.OPENROUTER_API_KEY,
+          openRouterModel: env.OPENROUTER_MODEL,
+        });
+      } catch {
+        return new Response("Monday note not found", { status: 404 });
+      }
+    }
+    return new Response(renderSingleNotePage(note), {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" },
     });
