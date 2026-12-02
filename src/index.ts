@@ -1,6 +1,7 @@
 import { CoinGeckoClient, type CoinGeckoMode } from "./coingecko/client.js";
 import { NYSE_CALENDAR_SOURCE_URL } from "./market/calendar.js";
 import { YahooFinanceClient } from "./market/yahoo.js";
+import { getAnalyzedNewsEvents } from "./metrics/events.js";
 import {
   CHECKPOINT_IDS,
   DEFAULT_PREOPEN_HOURS,
@@ -8,6 +9,7 @@ import {
   summarizeTokenAccuracy,
   type CheckpointId,
 } from "./metrics/engine.js";
+import { computeOvernightStudyFromStore } from "./metrics/overnight.js";
 import { renderSvgToPng } from "./notes/cardPng.js";
 import {
   generateAndStoreMondayNote,
@@ -17,8 +19,11 @@ import { createTapeStore, type TapeStore } from "./storage/tapeStore.js";
 import { buildLiveTapeSnapshot, syncUniverseHistory } from "./sync/backfill.js";
 import { getTokenBySymbol, getTokensForUnderlying, TOKEN_UNIVERSE } from "./universe/tokens.js";
 import { renderDashboardPage, renderLiveTapePage } from "./web/dashboard.js";
+import { renderEmbedCardHtml, renderEmbedScriptJs } from "./web/embed.js";
+import { renderEventsStudyPage } from "./web/eventsPage.js";
 import { renderPageShell } from "./web/layout.js";
 import { renderNotesArchivePage, renderSingleNotePage } from "./web/notesPage.js";
+import { renderOvernightPage } from "./web/overnightPage.js";
 import { renderStockDetailPage } from "./web/stockPage.js";
 
 export interface Env {
@@ -341,6 +346,81 @@ export async function handleRequest(
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" },
     });
+  }
+
+  if (url.pathname === "/overnight") {
+    const preOpenHours = Number(env.WEEKEND_WINDOW_HOURS || DEFAULT_PREOPEN_HOURS) || DEFAULT_PREOPEN_HOURS;
+    const study = await computeOvernightStudyFromStore(store, { preOpenHours });
+    return new Response(renderOvernightPage(study), {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
+  }
+
+  if (url.pathname === "/api/overnight") {
+    const preOpenHours = Number(env.WEEKEND_WINDOW_HOURS || DEFAULT_PREOPEN_HOURS) || DEFAULT_PREOPEN_HOURS;
+    const study = await computeOvernightStudyFromStore(store, { preOpenHours });
+    return Response.json({ ok: true, ...study });
+  }
+
+  if (url.pathname === "/events") {
+    const events = getAnalyzedNewsEvents();
+    return new Response(renderEventsStudyPage(events), {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
+  }
+
+  if (url.pathname === "/api/events") {
+    const events = getAnalyzedNewsEvents();
+    return Response.json({ ok: true, count: events.length, events });
+  }
+
+  if (url.pathname === "/widget.js") {
+    return new Response(renderEmbedScriptJs(), {
+      status: 200,
+      headers: {
+        "content-type": "application/javascript; charset=utf-8",
+        "access-control-allow-origin": "*",
+        "cache-control": "public, max-age=300",
+      },
+    });
+  }
+
+  if (url.pathname === "/embed" || url.pathname.startsWith("/embed/")) {
+    const symParam =
+      url.pathname === "/embed"
+        ? (url.searchParams.get("symbol") ?? "TSLAx")
+        : decodeURIComponent(url.pathname.slice("/embed/".length));
+    const spec = getTokenBySymbol(symParam);
+    if (!spec) {
+      return new Response("Unknown token symbol", { status: 404 });
+    }
+    const theme = url.searchParams.get("theme") === "dark" ? "dark" : "light";
+    const live = await buildLiveTapeSnapshot(store);
+    const liveRow = live.rows.find((r) => r.symbol === spec.symbol) ?? null;
+    const latestGap =
+      live.lastCompletedObservations.find(
+        (g) => g.symbol === spec.symbol && g.checkpoint === "mon_pre_market"
+      ) ?? null;
+    return new Response(
+      renderEmbedCardHtml({
+        row: liveRow,
+        symbol: spec.symbol,
+        headlineGapPct: liveRow?.liveImpliedGapPct ?? latestGap?.impliedGapPct ?? null,
+        headlineClose: liveRow?.lastStockClose ?? latestGap?.stockClosePrice ?? null,
+        headlineTokenPrice: liveRow?.tokenPriceUsd ?? latestGap?.preOpenVwap ?? null,
+        theme,
+        baseOrigin: url.origin,
+      }),
+      {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "access-control-allow-origin": "*",
+        },
+      }
+    );
   }
 
   return new Response("Not found", { status: 404 });

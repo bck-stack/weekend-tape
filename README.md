@@ -22,8 +22,8 @@
   ```
   Expected output summary:
   ```text
-   Test Files  9 passed (9)
-        Tests  102 passed (102)
+   Test Files  10 passed (10)
+        Tests  106 passed (106)
   ```
 - **Run live with your CoinGecko Analyst / Public key:**
   ```bash
@@ -69,7 +69,10 @@ All verified mint addresses and pool addresses are cataloged in [`docs/UNIVERSE.
 - **When Did Solana Know? Hero & Checkpoint Leaderboard (`/`):** 4-checkpoint ladder SVG with a 50% coin-flip line, Wilson 95% intervals, checkpoint tabs (`Mon 04:00 ET` default), cross-issuer comparison, and plain-language metrics.
 - **Per-Stock Deep-Dive & Weekend Liquidity (`/stocks/:symbol`):** Checkpoint-by-checkpoint accuracy breakdown, weekend-by-weekend gap history SVG, sibling issuer comparison, and `$1,000` / `$10,000` weekend order price-impact estimates.
 - **Live Weekend Tape (`/live`):** Real-time Solana implied gaps during market closures, or a recap of last weekend alongside upcoming Friday open timing during regular US hours.
-- **Monday Morning Notes & 1200x630 PNG Cards (`/notes`, `/notes/:id`, `/notes/:id/card.png`):** Deterministic Monday debriefs leading with the checkpoint progression, X thread drafts, Open Graph metadata (`og:image` / `twitter:image`), and Worker-rendered 1200x630 PNG share cards via `@resvg/resvg-wasm`.
+- **Every Night Overnight Study (`/overnight`, `/api/overnight`):** Applies the exact basis-adjusted zero-lookahead method across `68` weekday overnight closures (`574` primary pairs — nearly `4x` more data points than weekends).
+- **News-Moment Reaction Speed (`/events`, `/api/events`, [`docs/EVENTS.md`](docs/EVENTS.md)):** Tracks real 5-minute CoinGecko prices around FOMC, Jobs, CPI, Tesla Q3, and NVIDIA Q3 catalysts to measure minutes to 50% and 80% repricing.
+- **Embeddable Live Widget (`/embed/:symbol`, `/widget.js`):** Drop-in newsletter `<iframe>` and `<script>` badge showing live implied Monday opens with CoinGecko attribution.
+- **Monday Morning Notes, PNG Cards & Ready Thread (`/notes`, `/notes/:id`, `/notes/:id/card.png`):** Deterministic Monday debriefs, 1200x630 PNG share cards via `@resvg/resvg-wasm`, and pre-formatted `@coingecko_api` / `@superteam` X threads ([latest draft](docs/MONDAY-THREAD-LATEST.md)).
 
 ## Quick Start
 

@@ -219,7 +219,7 @@ function buildDeterministicNoteBody(m: MondayNoteMetrics): {
       (t) =>
         `${t.symbol}: ${fmtPct(t.impliedGapPct)} -> ${fmtPct(t.actualGapPct)} (${t.directionHit ? "RIGHT" : "WRONG"})`
     )
-    .join("\n")}`;
+    .join("\n")}\n\nData by @coingecko_api · Built for @superteam`;
 
   return { title, markdownBody, xThread: [post1, post2, post3] };
 }

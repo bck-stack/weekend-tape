@@ -148,7 +148,8 @@ export function renderSingleNotePage(note: StoredMondayNote): string {
       </div>
     </div>
 
-    <h2>X / Twitter Thread Draft</h2>
+    <h2>X / Twitter Thread Draft (ready to post)</h2>
+    <p class="lead" style="font-size:0.9rem;margin-top:-6px;">Ready every Monday morning tagging <code>@coingecko_api</code> and <code>@superteam</code> alongside the 1200x630 PNG card above.</p>
     ${threadHtml}
 
     <h2>Per-Token Breakdown (Mon 04:00 ET Read)</h2>
