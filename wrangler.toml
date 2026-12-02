@@ -1,0 +1,12 @@
+name = "weekend-tape"
+main = "src/index.ts"
+compatibility_date = "2025-02-14"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "TAPE_DB"
+database_name = "weekend-tape-db"
+database_id = "local-weekend-tape-db"
+
+[triggers]
+crons = ["*/15 * * * *"]
