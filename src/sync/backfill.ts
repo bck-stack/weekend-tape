@@ -1,0 +1,289 @@
+import type { CoinGeckoClient, OhlcvCandle } from "../coingecko/client.js";
+import {
+  addCalendarDays,
+  buildWeekendWindows,
+  formatUtcMsToEtDate,
+  getActiveOrUpcomingWeekendWindow,
+  type WeekendWindow,
+} from "../market/calendar.js";
+import type { EquityDailyBar, YahooFinanceClient } from "../market/yahoo.js";
+import {
+  DEFAULT_PREOPEN_HOURS,
+  evaluateWeekendWindows,
+  LOW_LIQUIDITY_USD_THRESHOLD,
+  LOW_WEEKEND_VOLUME_USD_THRESHOLD,
+  type WeekendGapObservation,
+} from "../metrics/engine.js";
+import {
+  buildInitialTokenRecord,
+  type StoredTokenRecord,
+  type SyncRunRecord,
+  type TapeStore,
+} from "../storage/tapeStore.js";
+import { TOKEN_UNIVERSE, type StockTokenSpec } from "../universe/tokens.js";
+
+export interface SyncUniverseOptions {
+  store: TapeStore;
+  coingecko: CoinGeckoClient;
+  yahoo: YahooFinanceClient;
+  tokens?: readonly StockTokenSpec[];
+  full?: boolean;
+  maxPagesPerToken?: number;
+  preOpenHours?: number;
+  nowMs?: number;
+}
+
+export interface LiveTokenTapeRow {
+  symbol: string;
+  underlying: string;
+  issuer: string;
+  tier: string;
+  poolAddress: string;
+  lastStockClose: number | null;
+  tokenPriceUsd: number | null;
+  fridayPremiumPct: number | null;
+  liveImpliedOpen: number | null;
+  liveImpliedGapPct: number | null;
+  weekendVolumeUsd: number;
+  liquidityUsd: number | null;
+  lowLiquidityWarning: boolean;
+  hourlySeries: Array<{ timestampSec: number; close: number; impliedGapPct: number | null }>;
+}
+
+export interface LiveTapeSnapshot {
+  mode: "weekend_live" | "open_market";
+  window: WeekendWindow;
+  nowUtcIso: string;
+  rows: LiveTokenTapeRow[];
+}
+
+export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<SyncRunRecord> {
+  const startedAt = new Date(opts.nowMs ?? Date.now()).toISOString();
+  const tokens = opts.tokens ?? TOKEN_UNIVERSE;
+  const maxPages = opts.maxPagesPerToken ?? 3;
+  const preOpenHours = opts.preOpenHours ?? DEFAULT_PREOPEN_HOURS;
+  const todayEt = formatUtcMsToEtDate(opts.nowMs ?? Date.now());
+  const errors: string[] = [];
+
+  // Seed initial metadata so DB always reflects current universe even if an API call fails
+  const existingMap = new Map((await opts.store.listTokens()).map((t) => [t.symbol, t]));
+  for (const spec of tokens) {
+    if (!existingMap.has(spec.symbol)) {
+      await opts.store.upsertToken(buildInitialTokenRecord(spec));
+    }
+  }
+
+  // 1. Fetch Yahoo Finance daily bars once per unique underlying
+  const uniqueUnderlyings = [...new Set(tokens.map((t) => t.underlying))];
+  const equityByUnderlying = new Map<string, EquityDailyBar[]>();
+
+  for (const underlying of uniqueUnderlyings) {
+    try {
+      const bars = await opts.yahoo.getDailyHistory(underlying, "6mo");
+      await opts.store.upsertEquityBars(underlying, bars);
+      equityByUnderlying.set(underlying, bars);
+    } catch (err) {
+      errors.push(`yahoo:${underlying}: ${err instanceof Error ? err.message : String(err)}`);
+      const cached = await opts.store.getEquityBars(underlying);
+      equityByUnderlying.set(underlying, cached);
+    }
+  }
+
+  // Determine earliest stock bar date to compute full weekend window list
+  let minDateEt = addCalendarDays(todayEt, -180);
+  for (const bars of equityByUnderlying.values()) {
+    if (bars.length > 0 && bars[0].dateEt > minDateEt) {
+      // Keep widest coverage across stored bars
+    }
+    if (bars.length > 0 && bars[0].dateEt < minDateEt) {
+      minDateEt = bars[0].dateEt;
+    }
+  }
+  const windows = buildWeekendWindows(minDateEt, todayEt);
+
+  let tokensSynced = 0;
+  let gapsComputed = 0;
+
+  // 2. Sync each token pool snapshot + OHLCV incrementally or fully
+  for (const spec of tokens) {
+    let liquidityUsd = spec.observedLiquidityUsd;
+    let lastPriceUsd: number | null = null;
+    let volume24hUsd: number | null = null;
+
+    try {
+      const pool = await opts.coingecko.getPoolInfo(spec.poolAddress);
+      liquidityUsd = pool.reserveInUsd ?? spec.observedLiquidityUsd;
+      lastPriceUsd = pool.priceUsd || null;
+      volume24hUsd = pool.volume24hUsd;
+
+      await opts.store.upsertToken({
+        symbol: spec.symbol,
+        underlying: spec.underlying,
+        issuer: spec.issuer,
+        tier: spec.tier,
+        mint: spec.mint,
+        poolAddress: spec.poolAddress,
+        dexId: pool.dexId || spec.dexId,
+        liquidityUsd,
+        lastPriceUsd,
+        volume24hUsd,
+        updatedAt: pool.fetchedAt,
+      });
+    } catch (err) {
+      errors.push(`pool:${spec.symbol}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    try {
+      const latestTs = await opts.store.getLatestOhlcvTimestamp(spec.symbol);
+      const sinceSec =
+        opts.full || latestTs === null
+          ? Math.floor(Date.now() / 1000) - maxPages * 1000 * 3600
+          : Math.max(0, latestTs - 2 * 3600);
+      const pages = opts.full || latestTs === null ? maxPages : 1;
+
+      const fetchedCandles = await opts.coingecko.getPoolOhlcvHistory(spec.poolAddress, sinceSec, pages);
+      if (fetchedCandles.length > 0) {
+        await opts.store.upsertTokenOhlcv(spec.symbol, fetchedCandles);
+        if (lastPriceUsd === null) {
+          lastPriceUsd = fetchedCandles[fetchedCandles.length - 1].close;
+        }
+      }
+      tokensSynced += 1;
+    } catch (err) {
+      errors.push(`ohlcv:${spec.symbol}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    const stockBars = equityByUnderlying.get(spec.underlying) ?? [];
+    const allCandles = await opts.store.getTokenOhlcv(spec.symbol);
+    if (stockBars.length > 0 && allCandles.length > 0) {
+      const computed = evaluateWeekendWindows(windows, stockBars, allCandles, {
+        symbol: spec.symbol,
+        underlying: spec.underlying,
+        issuer: spec.issuer,
+        poolLiquidityUsd: liquidityUsd,
+        preOpenHours,
+      });
+      await opts.store.upsertWeekendGaps(computed);
+      gapsComputed += computed.length;
+    }
+  }
+
+  const run: SyncRunRecord = {
+    id: `sync_${Date.now().toString(36)}`,
+    mode: opts.full ? "full_backfill" : "incremental",
+    startedAt,
+    finishedAt: new Date().toISOString(),
+    tokensSynced,
+    gapsComputed,
+    errors,
+  };
+  await opts.store.recordSyncRun(run);
+  return run;
+}
+
+export async function recomputeGapsFromStore(
+  store: TapeStore,
+  tokens: readonly StockTokenSpec[] = TOKEN_UNIVERSE,
+  preOpenHours = DEFAULT_PREOPEN_HOURS
+): Promise<WeekendGapObservation[]> {
+  const tokenRecords = new Map((await store.listTokens()).map((t) => [t.symbol, t]));
+  const allComputed: WeekendGapObservation[] = [];
+
+  for (const spec of tokens) {
+    const stockBars = await store.getEquityBars(spec.underlying);
+    const candles = await store.getTokenOhlcv(spec.symbol);
+    if (stockBars.length === 0 || candles.length === 0) continue;
+
+    const windows = buildWeekendWindows(stockBars[0].dateEt, stockBars[stockBars.length - 1].dateEt);
+    const liq = tokenRecords.get(spec.symbol)?.liquidityUsd ?? spec.observedLiquidityUsd;
+    const rows = evaluateWeekendWindows(windows, stockBars, candles, {
+      symbol: spec.symbol,
+      underlying: spec.underlying,
+      issuer: spec.issuer,
+      poolLiquidityUsd: liq,
+      preOpenHours,
+    });
+    await store.upsertWeekendGaps(rows);
+    allComputed.push(...rows);
+  }
+  return allComputed;
+}
+
+export async function buildLiveTapeSnapshot(
+  store: TapeStore,
+  nowMs = Date.now()
+): Promise<LiveTapeSnapshot> {
+  const { status, currentWindow } = getActiveOrUpcomingWeekendWindow(nowMs);
+  const storedTokens = await store.listTokens();
+  const tokenMap = new Map<string, StoredTokenRecord>(storedTokens.map((t) => [t.symbol, t]));
+  const closeSec = Math.floor(currentWindow.closeUtcMs / 1000);
+  const rows: LiveTokenTapeRow[] = [];
+
+  for (const spec of TOKEN_UNIVERSE) {
+    const rec = tokenMap.get(spec.symbol);
+    const liquidityUsd = rec?.liquidityUsd ?? spec.observedLiquidityUsd;
+    const equityBars = await store.getEquityBars(spec.underlying);
+    const closeBar =
+      [...equityBars].reverse().find((b) => b.dateEt <= currentWindow.closeDateEt) ??
+      equityBars[equityBars.length - 1] ??
+      null;
+
+    const candles = await store.getTokenOhlcv(spec.symbol);
+    const friCandle =
+      [...candles].reverse().find((c) => c.timestampSec + 3600 <= closeSec) ?? null;
+
+    const liveWindowCandles: OhlcvCandle[] =
+      status === "weekend_live"
+        ? candles.filter((c) => c.timestampSec >= closeSec && c.timestampSec * 1000 <= nowMs)
+        : candles.slice(-24);
+
+    const latestCandle = candles[candles.length - 1] ?? null;
+    const tokenPriceUsd = rec?.lastPriceUsd ?? latestCandle?.close ?? null;
+    const lastStockClose = closeBar?.close ?? null;
+    const fridayPremiumPct =
+      lastStockClose && friCandle ? (friCandle.close - lastStockClose) / lastStockClose : null;
+    const liveImpliedGapPct =
+      tokenPriceUsd && friCandle
+        ? tokenPriceUsd / friCandle.close - 1
+        : tokenPriceUsd && lastStockClose
+          ? tokenPriceUsd / lastStockClose - 1
+          : null;
+    const liveImpliedOpen =
+      lastStockClose !== null && liveImpliedGapPct !== null
+        ? lastStockClose * (1 + liveImpliedGapPct)
+        : null;
+
+    const weekendVolumeUsd = liveWindowCandles.reduce((acc, c) => acc + c.volumeUsd, 0);
+    const lowLiquidityWarning =
+      (liquidityUsd !== null && liquidityUsd < LOW_LIQUIDITY_USD_THRESHOLD) ||
+      (status === "weekend_live" && weekendVolumeUsd < LOW_WEEKEND_VOLUME_USD_THRESHOLD);
+
+    rows.push({
+      symbol: spec.symbol,
+      underlying: spec.underlying,
+      issuer: spec.issuer,
+      tier: spec.tier,
+      poolAddress: spec.poolAddress,
+      lastStockClose,
+      tokenPriceUsd,
+      fridayPremiumPct,
+      liveImpliedOpen,
+      liveImpliedGapPct,
+      weekendVolumeUsd,
+      liquidityUsd,
+      lowLiquidityWarning,
+      hourlySeries: liveWindowCandles.slice(-48).map((c) => ({
+        timestampSec: c.timestampSec,
+        close: c.close,
+        impliedGapPct: friCandle ? c.close / friCandle.close - 1 : null,
+      })),
+    });
+  }
+
+  return {
+    mode: status,
+    window: currentWindow,
+    nowUtcIso: new Date(nowMs).toISOString(),
+    rows,
+  };
+}
