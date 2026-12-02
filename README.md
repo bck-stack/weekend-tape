@@ -1,8 +1,37 @@
 # Weekend Tape — Solana's Tokenized Stocks vs. Wall Street's Open
 
-**Solana's tokenized stocks price Wall Street's news the moment it exists.** **Weekend Tape** is a Cloudflare Workers + D1 analytics engine showing how much of Monday's opening gap you could already see on Solana — and when.
+[![CI](https://github.com/bck-stack/weekend-tape/actions/workflows/ci.yml/badge.svg)](https://github.com/bck-stack/weekend-tape/actions/workflows/ci.yml)
 
-> **Live Demo:** Local `wrangler dev` + D1 verified (public deployment URL pending release) · Observational analytics only — not financial advice.
+**For the judges**
+
+- Solana's tokenized US stocks (`TSLAx`, `NVDAx`, `SPYx`, and peers) trade continuously on Raydium while US exchanges are shut (`Fri 16:00 ET -> Mon 09:30 ET`).
+- Weekend Tape measures how accurately those Solana pools price Monday's opening equity gap across four session checkpoints (`Fri 20:00 ET`, `Sun 18:00 ET` before CME futures reopen, `Mon 04:00 ET` before US pre-market, and `Mon 09:30 ET`), stripping out Friday's closing basis and flagging thin pools.
+- Across `18` shared weekends (`11` tracked pools), Solana already pointed the right way `62.3%` before Sunday futures reopened and `76.3%` before US pre-market (`1.33%` avg miss vs `1.92%` for guessing zero gap).
+- **Live link:** pending Cloudflare deploy (runs locally via `wrangler dev` + local D1).
+- **Demo video:** pending final recording ([3-minute script](docs/DEMO.md)).
+
+### Try it in 2 minutes
+
+- **Without running code (once live):** Open the live link above, inspect the `"When Did Solana Know?"` four-bar ladder on `/`, switch leaderboard tabs (`Sun 18:00 ET` vs `Mon 04:00 ET`), click `TSLAx` for weekend-by-weekend slippage, and open `/notes` for the Monday scorecard & PNG card.
+- **Run offline with recorded fixtures (no API key needed):**
+  ```bash
+  git clone https://github.com/bck-stack/weekend-tape.git
+  cd weekend-tape
+  npm install
+  npm run typecheck && npm test
+  ```
+  Expected output summary:
+  ```text
+   Test Files  9 passed (9)
+        Tests  102 passed (102)
+  ```
+- **Run live with your CoinGecko Analyst / Public key:**
+  ```bash
+  cp .env.example .dev.vars   # set COINGECKO_API_KEY, COINGECKO_API_MODE=pro, ADMIN_TOKEN
+  npx wrangler d1 migrations apply weekend-tape-db --local
+  npx wrangler dev --port 8787 --test-scheduled
+  curl -X POST "http://127.0.0.1:8787/api/sync?full=1" -H "x-admin-token: $ADMIN_TOKEN"
+  ```
 
 ## When Did Solana Know? (Verified Across 18 Shared Weekends)
 
@@ -58,8 +87,16 @@ Then seed history with your configured `ADMIN_TOKEN`:
 curl -X POST "http://127.0.0.1:8787/api/sync?full=1" -H "x-admin-token: $ADMIN_TOKEN"
 ```
 
+## Honest Limits
+
+- **~6 months of hourly Solana history:** CoinGecko Onchain hourly pagination currently yields ~18 distinct weekends per pool (`151`–`152` primary pairs), and weekends are shared market events across stocks rather than independent trials.
+- **Universe size:** Covers the 9 liquid Raydium CLMM xStocks pools (`$310K`–`$2.54M` liquidity) plus 2 sparse Ondo Manifest pools (`NVDAon`, `TSLAon`) for contrast; illiquid meme tickers like `bTSLA` are excluded.
+- **Reserve-based slippage model:** Weekend `$1,000` / `$10,000` order impacts are estimated from CoinGecko `reserve_in_usd` (`L = reserve / 2`) rather than real-time Jupiter CLMM tick routing.
+- **Not investment advice & public URL pending:** Observational study only; production Cloudflare Workers deploy and custom domain are held until final release.
+
 ## Documentation
 
+- [`docs/EVIDENCE.md`](docs/EVIDENCE.md) — Recorded API fixtures (with URLs + timestamps) and exact commands reproducing every number
 - [`docs/UNIVERSE.md`](docs/UNIVERSE.md) — Verified Solana tokens, mints, pools, liquidity, and earliest OHLCV timestamps
 - [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md) — Checkpoints, NYSE calendar, zero-lookahead rule, clustering, and limitations
 - [`docs/CHECKS.md`](docs/CHECKS.md) — Hand-verified real `TSLAx` calculations across all four checkpoints
