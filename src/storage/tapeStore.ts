@@ -1,6 +1,6 @@
 import type { OhlcvCandle } from "../coingecko/client.js";
 import type { EquityDailyBar } from "../market/yahoo.js";
-import type { WeekendGapObservation } from "../metrics/engine.js";
+import type { CheckpointId, WeekendGapObservation } from "../metrics/engine.js";
 import type { StockTokenSpec } from "../universe/tokens.js";
 
 export interface StoredTokenRecord {
@@ -48,7 +48,12 @@ export interface TapeStore {
   upsertEquityBars(underlying: string, bars: EquityDailyBar[]): Promise<void>;
   getEquityBars(underlying: string): Promise<EquityDailyBar[]>;
   upsertWeekendGaps(rows: WeekendGapObservation[]): Promise<void>;
-  listWeekendGaps(filter?: { symbol?: string; underlying?: string; status?: "complete" | "missing_token_data" }): Promise<WeekendGapObservation[]>;
+  listWeekendGaps(filter?: {
+    symbol?: string;
+    underlying?: string;
+    status?: "complete" | "missing_token_data";
+    checkpoint?: CheckpointId;
+  }): Promise<WeekendGapObservation[]>;
   upsertMondayNote(note: StoredMondayNote): Promise<void>;
   getMondayNote(windowId: string): Promise<StoredMondayNote | null>;
   listMondayNotes(): Promise<StoredMondayNote[]>;
@@ -120,7 +125,7 @@ export class MemoryTapeStore implements TapeStore {
 
   async upsertWeekendGaps(rows: WeekendGapObservation[]): Promise<void> {
     for (const r of rows) {
-      this.gaps.set(`${r.symbol}:${r.windowId}`, r);
+      this.gaps.set(`${r.symbol}:${r.windowId}:${r.checkpoint}`, r);
     }
   }
 
@@ -128,12 +133,14 @@ export class MemoryTapeStore implements TapeStore {
     symbol?: string;
     underlying?: string;
     status?: "complete" | "missing_token_data";
+    checkpoint?: CheckpointId;
   }): Promise<WeekendGapObservation[]> {
     return [...this.gaps.values()]
       .filter((g) => {
         if (filter?.symbol && g.symbol !== filter.symbol) return false;
         if (filter?.underlying && g.underlying !== filter.underlying) return false;
         if (filter?.status && g.dataStatus !== filter.status) return false;
+        if (filter?.checkpoint && g.checkpoint !== filter.checkpoint) return false;
         return true;
       })
       .sort((a, b) => b.closeDateEt.localeCompare(a.closeDateEt));
@@ -308,6 +315,7 @@ export class D1TapeStore implements TapeStore {
     const nowIso = new Date().toISOString();
     const stmt = this.db.prepare(
       `INSERT INTO weekend_gaps (
+         checkpoint, checkpoint_utc_ms,
          symbol, window_id, underlying, issuer, close_date_et, open_date_et,
          close_utc_ms, open_utc_ms, duration_hours, is_early_close, is_extended_holiday, holiday_note,
          stock_close, stock_open, token_fri_close, friday_premium_pct, pre_open_vwap,
@@ -316,8 +324,9 @@ export class D1TapeStore implements TapeStore {
          abs_error_pct, zero_baseline_abs_error_pct, beats_zero_baseline, direction_hit,
          weekend_volume_usd, weekend_candle_count, pool_liquidity_usd, low_liquidity_warning,
          data_status, updated_at
-       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35)
-       ON CONFLICT(symbol, window_id) DO UPDATE SET
+       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37)
+       ON CONFLICT(symbol, window_id, checkpoint) DO UPDATE SET
+         checkpoint_utc_ms = excluded.checkpoint_utc_ms,
          stock_close = excluded.stock_close,
          stock_open = excluded.stock_open,
          token_fri_close = excluded.token_fri_close,
@@ -348,6 +357,8 @@ export class D1TapeStore implements TapeStore {
       await this.db.batch(
         slice.map((r) =>
           stmt.bind(
+            r.checkpoint,
+            r.checkpointUtcMs,
             r.symbol,
             r.windowId,
             r.underlying,
@@ -393,6 +404,7 @@ export class D1TapeStore implements TapeStore {
     symbol?: string;
     underlying?: string;
     status?: "complete" | "missing_token_data";
+    checkpoint?: CheckpointId;
   }): Promise<WeekendGapObservation[]> {
     const clauses: string[] = [];
     const binds: unknown[] = [];
@@ -408,12 +420,18 @@ export class D1TapeStore implements TapeStore {
       binds.push(filter.status);
       clauses.push(`data_status = ?${binds.length}`);
     }
+    if (filter?.checkpoint) {
+      binds.push(filter.checkpoint);
+      clauses.push(`checkpoint = ?${binds.length}`);
+    }
     const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
     const stmt = this.db.prepare(
       `SELECT * FROM weekend_gaps ${whereSql} ORDER BY close_date_et DESC`
     );
     const res = await (binds.length > 0 ? stmt.bind(...binds) : stmt).all<Record<string, unknown>>();
     return (res.results ?? []).map((r) => ({
+      checkpoint: (r.checkpoint as CheckpointId) ?? "mon_pre_open",
+      checkpointUtcMs: Number(r.checkpoint_utc_ms ?? 0),
       symbol: String(r.symbol),
       windowId: String(r.window_id),
       underlying: String(r.underlying),

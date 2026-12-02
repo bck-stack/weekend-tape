@@ -1,41 +1,39 @@
 # Weekend Tape Methodology
 
-Weekend Tape tests a concrete empirical hypothesis: **does 24/7 on-chain trading of Solana tokenized equities predict Wall Street Monday opening gaps more accurately than a naive 0%-gap baseline?**
+**"Solana's tokenized stocks price Wall Street's news the moment it exists. Weekend Tape shows how much of Monday's opening gap you could already see on Solana — and when."**
 
-## 1. US Equity Market Calendar & Weekend Windows
+## 1. Why Four Checkpoints Matter (Futures & Pre-Market Boundaries)
 
-- Regular NYSE/Nasdaq session hours: `09:30–16:00 ET`, converted accurately between EST (`UTC-5`) and EDT (`UTC-4`) using IANA `America/New_York` rules.
-- Official 2025–2026 NYSE holidays and `13:00 ET` half-days (Day after Thanksgiving, Day before Independence Day, Christmas Eve) are encoded in [`src/market/calendar.ts`](../src/market/calendar.ts) from the official NYSE schedule: [https://www.nyse.com/markets/hours-calendars](https://www.nyse.com/markets/hours-calendars).
-- A **weekend window** spans any multi-day US market closure (`gapDays >= 3`):
-  - Standard weekend: Friday `16:00 ET` -> Monday `09:30 ET` (`65.5h`; `64.5h` on DST spring-forward, `66.5h` on DST fall-back).
-  - Pre-holiday half-day weekend (e.g., Black Friday `2026-11-27`): Friday `13:00 ET` -> Monday `09:30 ET` (`68.5h`).
-  - Three-day holiday weekend (e.g., Labor Day `2026-09-04` -> `2026-09-08`): Friday `16:00 ET` -> Tuesday `09:30 ET` (`89.5h`).
+Measuring tokenized stocks only right before Monday `09:30 ET` mixes genuine weekend price discovery with simple price copying:
 
-## 2. Zero-Lookahead Hourly OHLCV Alignment
+- **CME equity index futures** (S&P 500, Nasdaq 100) reopen **Sunday at `18:00 ET`**.
+- **US pre-market stock trading** opens **Monday at `04:00 ET`**.
 
-CoinGecko Onchain hourly OHLCV candles `[ts, open, high, low, close, volume_usd]` represent activity during the 60-minute interval `[ts, ts + 3600)`.
+Once those public US markets are live, Solana arbitrageurs mostly mirror visible quotes. To isolate **when Solana knew independently**, Weekend Tape freezes the Solana reading at four distinct checkpoints:
 
-When US equities open at `09:30 ET` (`14:30 UTC` EST / `13:30 UTC` EDT), the hourly bar starting at `14:00 UTC` (`13:00 UTC` EDT) includes the first 30 minutes of live Wall Street trading (`14:30–15:00 UTC`), creating an artificial arbitrage volume spike and lookahead leakage. Therefore:
+1. **Fri `20:00 ET` (`fri_after_hours`)**: Friday US equity close `+ 4h` (normal Friday after-hours session ends at `20:00 ET`; captures immediate post-bell reaction right before the weekend quiet).
+2. **Sun `18:00 ET` (`sun_pre_futures`)**: Sunday evening right before CME futures reopen. Before this instant, no US equity venue or equity index future is open anywhere in the world — Solana is the only continuous market pricing weekend news.
+3. **Mon `04:00 ET` (`mon_pre_market`)**: Early Monday morning right before US pre-market equity books open (default leaderboard view).
+4. **Mon `09:30 ET` (`mon_pre_open`)**: Regular opening bell parity check showing convergence onto the opening print.
 
-- **Friday token close (`T_fri`)** uses the latest hourly candle satisfying `ts + 3600 <= closeUtcSec`.
-- **Pre-open `N = 4h` VWAP (`V_4h`)** uses only hourly candles satisfying `ts >= closeUtcSec` and `ts + 3600 <= openUtcSec` within the last 4 completed hours (`10:00Z`–`14:00Z` ends in EST; `09:00Z`–`13:00Z` ends in EDT).
+## 2. US Equity Calendar & Zero-Lookahead Rule
 
-## 3. Friday-Basis Adjustment & Gap Formulas
+- NYSE Regular Trading Hours (`09:30–16:00 ET`) plus 2025–2026 holidays and `13:00 ET` half-days come from [NYSE official hours & calendars](https://www.nyse.com/markets/hours-calendars) and convert accurately between EST and EDT (`America/New_York`).
+- CoinGecko Onchain hourly bars cover `[ts, ts + 3600)`. A candle is only included in a checkpoint average when **`ts + 3600 <= checkpointUtc`**, guaranteeing zero post-cutoff leakage (and excluding the `09:00–10:00 ET` bar on Monday opens).
+- Windows with zero trading volume prior to a checkpoint are excluded from pooled averages at that checkpoint.
 
-Tokenized stocks often trade at a modest persistent premium or discount relative to NAV due to mint/redeem friction or borrow costs. We strip out Friday's closing basis so static peg deviations are never mistaken for weekend directional bets:
+## 3. Friday Basis Adjustment & "No Change" Guess Baseline
 
-- **Friday Basis Ratio**: `B_fri = T_fri / S_fri`, where `S_fri` is Friday's regular US equity closing price.
-- **Implied Monday Open**: `I_open = V_4h / B_fri`.
-- **Implied Gap**: `G_imp = (I_open - S_fri) / S_fri = (V_4h / T_fri) - 1`.
-- **Actual Gap**: `G_act = (S_mon_open - S_fri) / S_fri`, where `S_mon_open` is Monday's official opening print.
+- **Friday Closing Basis**: Tokenized stocks can trade at a small persistent premium or discount on Friday close (`T_fri / S_fri`). Dividing out that Friday ratio computes `impliedGap = (VWAP_4h / T_fri) - 1`, so a steady Friday basis never masquerades as a weekend move.
+- **Plain Evaluation Metrics**:
+  - **Direction Right %**: Share of windows where Solana's implied gap sign matches Monday's actual opening gap sign (`actual != 0`).
+  - **Solana Avg Miss**: Mean absolute percentage difference `|impliedGap - actualGap|`.
+  - **"No Change" Guess Miss**: Error of naively guessing `0%` change every Monday (`|actualGap|`). If Solana's average miss is smaller than the "no change" guess miss, on-chain pricing beats a zero-gap naive baseline.
 
-## 4. Benchmarks, Baselines & Statistical Guardrails
+## 4. Clustering, Confidence Intervals & Limitations
 
-- **Direction Hit Rate**: Fraction of completed weekends where `sign(G_imp) == sign(G_act)` (when `G_act != 0`).
-- **Model MAE**: `mean(|G_imp - G_act|)`.
-- **Zero-Gap Baseline MAE**: `mean(|0 - G_act|) = mean(|G_act|)` — the error of naively predicting a `0%` Monday gap every weekend.
-- **Baseline Edge**: `ZeroBaselineMAE - ModelMAE` (positive means Solana weekend pricing improves on zero-change prediction).
-- **Minimum Sample Rule (`>= 4` weekends)**: Tokens with fewer than 4 completed weekends are explicitly tagged (`Low n (<4)`) and separated from qualified leaderboard rankings.
-- **Liquidity Warnings**: Tokens with `< $200,000` pool liquidity OR `< $10,000` weekend DEX turnover display an explicit **Low Liquidity Warning**.
+- **Shared Weekend Clustering**: Stocks tend to gap together on Monday mornings. Across `9` tracked xStocks and `18` weekends, `152` stock-weekend observations represent **18 shared weekends**, not 152 independent coin flips. We always report the distinct weekend count alongside pooled **95% Wilson confidence intervals**.
+- **Weekend Liquidity Impact**: Each token page reports CoinGecko pool reserves (`reserve_in_usd`) alongside constant-product `$1,000` and `$10,000` estimated buy/sell price impacts, highlighting thin venues (`< $200K` pool depth or `< $10K` weekend turnover).
+- **Sample Limitations**: Current Solana tokenized stock pools (`xStocks` on Raydium CLMM) have **~6 months of hourly data (`Feb/Jul–Dec 2026`)** and only **9 liquid names** (`Ondo` Manifest CLOB pools have sparse weekend activity). Accuracy statistics require at least `4` completed weekends before appearing in top leaderboard rankings.
 
-See [`UNIVERSE.md`](./UNIVERSE.md) for verified Solana pools and [`CHECKS.md`](./CHECKS.md) for 3 hand-verified real calculations.
+See [`UNIVERSE.md`](./UNIVERSE.md) for pool addresses and [`CHECKS.md`](./CHECKS.md) for hand-verified examples.

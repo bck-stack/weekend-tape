@@ -1,21 +1,20 @@
 # Weekend Tape Architecture
 
-Weekend Tape runs as a self-contained **Cloudflare Worker** backed by **Cloudflare D1** and a 15-minute **Cron Trigger**.
+Weekend Tape runs as a self-contained **Cloudflare Worker** backed by **Cloudflare D1**, a 15-minute **Cron Trigger**, and Worker-side PNG card rendering via **@resvg/resvg-wasm**.
 
 ## System Flow
 
 ```mermaid
 flowchart LR
-  CG["CoinGecko Onchain API (Pro / x402 / Public)"] --> SYNC["Sync & Backfill Worker (/api/sync & Cron */15m)"]
+  CG["CoinGecko Onchain API (Pro / x402 / Public)"] --> SYNC["Protected Sync Worker (Cron */15m + x-admin-token)"]
   YF["Yahoo Finance v8 Daily Chart API"] --> SYNC
-  CAL["NYSE Calendar (09:30-16:00 ET, Holidays, Half-Days)"] --> ENG["Zero-Lookahead Metrics Engine"]
+  CAL["NYSE Calendar (09:30-16:00 ET, Holidays, Half-Days)"] --> ENG["Checkpoint & Zero-Lookahead Metrics Engine"]
   SYNC --> D1["Cloudflare D1 (TAPE_DB)"]
   D1 --> ENG
   ENG --> D1
-  D1 --> NOTE["Monday Note + 1200x630 Card SVG"]
+  D1 --> NOTE["Deterministic Monday Note + @resvg/resvg-wasm 1200x630 PNG"]
   NOTE --> D1
-  OR["OpenRouter (Optional Grounded Polish)"] -.-> NOTE
-  D1 --> WEB["SSR Dashboard / Live Tape / Stock Pages"]
+  D1 --> WEB["SSR Leaderboard / Live Tape / Stock Pages"]
 ```
 
 ## Components
@@ -26,17 +25,19 @@ flowchart LR
 | [`src/universe/tokens.ts`](../src/universe/tokens.ts) | Verified 9 xStocks Raydium CLMM pools + 2 Ondo Manifest comparison pools |
 | [`src/market/calendar.ts`](../src/market/calendar.ts) | `America/New_York` DST-aware calendar covering 2025–2026 NYSE holidays and 13:00 ET early closes |
 | [`src/market/yahoo.ts`](../src/market/yahoo.ts) | Daily US equity OHLC fetcher aligned to ET trading dates |
-| [`src/metrics/engine.ts`](../src/metrics/engine.ts) | Zero-lookahead 4h VWAP, Friday-basis removal, MAE vs 0% baseline, Pearson r, sample & liquidity flags |
+| [`src/metrics/engine.ts`](../src/metrics/engine.ts) | Four-checkpoint ladder (`Fri 20:00`, `Sun 18:00`, `Mon 04:00`, `Mon 09:30 ET`), Wilson 95% intervals, and weekend clustering |
+| [`src/metrics/liquidity.ts`](../src/metrics/liquidity.ts) | Constant-product `$1,000` / `$10,000` weekend buy/sell price-impact estimator from CoinGecko `reserve_in_usd` |
 | [`src/storage/tapeStore.ts`](../src/storage/tapeStore.ts) | `TapeStore` interface with chunked idempotent `D1TapeStore` and `MemoryTapeStore` |
-| [`src/sync/backfill.ts`](../src/sync/backfill.ts) | Incremental & full history backfill + real-time weekend snapshot builder |
-| [`src/notes/mondayNote.ts`](../src/notes/mondayNote.ts) | Grounded Monday Note builder, X thread draft, numeric-verification LLM wrapper, 1200x630 SVG card |
-| [`src/web/`](../src/web/dashboard.ts) | Accessible server-rendered HTML pages (`/` leaderboard, `/live`, `/stocks/:symbol`, `/notes`, `/methodology`) |
+| [`src/sync/backfill.ts`](../src/sync/backfill.ts) | Incremental & full history backfill across all 4 checkpoints + real-time weekend snapshot builder |
+| [`src/notes/mondayNote.ts`](../src/notes/mondayNote.ts) & [`cardPng.ts`](../src/notes/cardPng.ts) | Deterministic Monday Note builder, X thread draft, 1200x630 SVG & `@resvg/resvg-wasm` PNG card renderer |
+| [`src/web/`](../src/web/dashboard.ts) | Server-rendered HTML pages (`/`, `/live`, `/stocks/:symbol`, `/notes`, `/methodology`) with Open Graph image tags |
 
 ## HTTP Routes
 
-- `GET /` — Accuracy leaderboard, 0%-gap baseline benchmark, scatter SVG, cross-issuer comparison
-- `GET /live` — Real-time weekend implied gaps, volume, sparklines, and liquidity warnings
-- `GET /stocks/:symbol` — Per-token gap accuracy chart SVG, sibling issuer link, and full weekend log
-- `GET /notes`, `GET /notes/:id`, `GET /notes/:id/card.svg` — Monday Note archive, thread drafts, and 1200x630 social cards
-- `GET /methodology` — Summarized lookahead and calibration rules
-- `GET /api/health`, `GET /api/live`, `GET /api/leaderboard`, `GET /api/gaps`, `POST /api/sync`, `POST /api/notes/generate`
+- `GET /` — "When did Solana know?" hero chart, checkpoint tabs (`Mon 04:00 ET` default), plain-language leaderboard, cross-issuer table
+- `GET /live` — Real-time weekend implied gaps or last weekend recap outside market closures
+- `GET /stocks/:symbol` — All-checkpoint breakdown, `$1K`/`$10K` weekend liquidity table, gap history chart, statistical detail
+- `GET /notes`, `GET /notes/:id`, `GET /notes/:id/card.png` — Monday Note archive, thread drafts, and 1200x630 PNG social cards
+- `GET /methodology` — Four-checkpoint lookahead, clustering, and limitation rules
+- `GET /api/health`, `GET /api/live`, `GET /api/leaderboard`, `GET /api/gaps` — Public read-only JSON endpoints
+- `POST /api/sync`, `POST /api/notes/generate` — Protected write actions requiring header `x-admin-token` matching `ADMIN_TOKEN`

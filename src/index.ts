@@ -1,7 +1,14 @@
 import { CoinGeckoClient, type CoinGeckoMode } from "./coingecko/client.js";
 import { NYSE_CALENDAR_SOURCE_URL } from "./market/calendar.js";
 import { YahooFinanceClient } from "./market/yahoo.js";
-import { DEFAULT_PREOPEN_HOURS, summarizeTokenAccuracy } from "./metrics/engine.js";
+import {
+  CHECKPOINT_IDS,
+  DEFAULT_PREOPEN_HOURS,
+  summarizeAllCheckpoints,
+  summarizeTokenAccuracy,
+  type CheckpointId,
+} from "./metrics/engine.js";
+import { renderSvgToPng } from "./notes/cardPng.js";
 import {
   generateAndStoreMondayNote,
   renderMondayShareCardSvg,
@@ -20,8 +27,23 @@ export interface Env {
   COINGECKO_API_MODE?: string;
   STOCK_DATA_PROVIDER?: string;
   WEEKEND_WINDOW_HOURS?: string;
-  OPENROUTER_API_KEY?: string;
-  OPENROUTER_MODEL?: string;
+  ADMIN_TOKEN?: string;
+}
+
+const DEFAULT_LEADERBOARD_CHECKPOINT: CheckpointId = "mon_pre_market";
+
+function parseCheckpointParam(raw: string | null): CheckpointId {
+  if (raw && (CHECKPOINT_IDS as string[]).includes(raw)) {
+    return raw as CheckpointId;
+  }
+  return DEFAULT_LEADERBOARD_CHECKPOINT;
+}
+
+function isAuthorizedAdmin(request: Request, env: Env): boolean {
+  const expected = env.ADMIN_TOKEN?.trim();
+  if (!expected) return false;
+  const provided = request.headers.get("x-admin-token")?.trim() ?? "";
+  return provided.length > 0 && provided === expected;
 }
 
 export function buildClients(env: Env): {
@@ -49,23 +71,20 @@ export async function runScheduledSync(env: Env, full = false) {
     preOpenHours,
   });
   try {
-    await generateAndStoreMondayNote({
-      store,
-      openRouterApiKey: env.OPENROUTER_API_KEY,
-      openRouterModel: env.OPENROUTER_MODEL,
-    });
+    await generateAndStoreMondayNote({ store });
   } catch {
     // No completed windows available yet; skip auto-note cleanly
   }
   return run;
 }
 
-async function loadLeaderboardData(store: TapeStore) {
+async function loadLeaderboardData(store: TapeStore, checkpoint: CheckpointId) {
   const storedTokens = await store.listTokens();
   const tokenMap = new Map(storedTokens.map((t) => [t.symbol, t]));
   const allGaps = await store.listWeekendGaps();
+  const cpGaps = allGaps.filter((g) => g.checkpoint === checkpoint && g.preOpenVolumeUsd > 0);
   const summaries = TOKEN_UNIVERSE.map((spec) => {
-    const obs = allGaps.filter((g) => g.symbol === spec.symbol);
+    const obs = cpGaps.filter((g) => g.symbol === spec.symbol);
     const liq = tokenMap.get(spec.symbol)?.liquidityUsd ?? spec.observedLiquidityUsd;
     return {
       ...summarizeTokenAccuracy(obs, {
@@ -77,7 +96,8 @@ async function loadLeaderboardData(store: TapeStore) {
       spec,
     };
   });
-  return { summaries, allGaps };
+  const checkpointSummaries = summarizeAllCheckpoints(allGaps, { issuers: ["xStocks"] });
+  return { summaries, checkpointSummaries, cpGaps, allGaps };
 }
 
 function renderMethodologySummaryPage(): string {
@@ -85,19 +105,19 @@ function renderMethodologySummaryPage(): string {
     title: "Methodology",
     activeNav: "methodology",
     bodyHtml: `
-      <h1>Methodology &amp; Lookahead Safeguards</h1>
-      <p class="lead">Every figure reported by Weekend Tape obeys strict temporal ordering and zero-baseline benchmarking.</p>
+      <h1>Methodology &amp; When Solana Knew</h1>
+      <p class="lead">Weekend Tape tests how accurately 24/7 Solana tokenized stocks reflect upcoming Monday Wall Street gaps before any US market or equity futures reopen.</p>
       <div class="card" style="margin-bottom:16px;">
-        <h3>1. Weekend Window &amp; Calendar</h3>
-        <p>US equity hours follow NYSE Regular Trading Hours (<code>09:30–16:00 ET</code>), including 2025–2026 federal holidays and <code>13:00 ET</code> half-days (<a href="${NYSE_CALENDAR_SOURCE_URL}" target="_blank" rel="noopener">NYSE official schedule</a>). Each weekend window starts at Friday close and ends at the next US regular market open.</p>
+        <h3>1. Four Checkpoints Along the Weekend</h3>
+        <p>US pre-market equity trading begins at <code>04:00 ET</code> Monday and CME equity index futures reopen at <code>18:00 ET</code> Sunday. Evaluating only <code>09:30 ET</code> Monday open would mix weekend discovery with pre-market price copying. We measure 4h volume-weighted average prices ending strictly at <strong>Fri 20:00 ET</strong>, <strong>Sun 18:00 ET</strong>, <strong>Mon 04:00 ET</strong>, and <strong>Mon 09:30 ET</strong>.</p>
       </div>
       <div class="card" style="margin-bottom:16px;">
-        <h3>2. Zero-Lookahead Hourly Candle Boundary</h3>
-        <p>CoinGecko hourly OHLCV bars <code>[ts, ts + 3600)</code> are only included in the pre-open VWAP calculation when <code>ts + 3600 &lt;= marketOpenUtc</code>. This excludes the <code>09:00–10:00 ET</code> bar that overlaps the opening bell and opening auction arbitrage volume.</p>
+        <h3>2. Zero-Lookahead Hourly Candle Rule &amp; Friday Basis Removal</h3>
+        <p>Every CoinGecko hourly candle <code>[ts, ts + 3600)</code> is only included if <code>ts + 3600 &lt;= checkpointUtc</code>. Friday's closing token-to-stock basis is divided out so static premiums do not count as directional weekend moves.</p>
       </div>
       <div class="card" style="margin-bottom:16px;">
-        <h3>3. Friday-Basis Removal &amp; Zero-Gap Baseline</h3>
-        <p>We subtract Friday's token-to-equity basis multiplicatively: <code>ImpliedOpen = PreOpen4hVWAP / (TokenFriClose / StockFriClose)</code>. Every model MAE is paired directly against the naive <strong>0% gap baseline MAE</strong> (<code>mean(|actualGap|)</code>) and Pearson correlation <code>r</code>, with an explicit warning below 4 completed weekends.</p>
+        <h3>3. Clustering &amp; Confidence Intervals</h3>
+        <p>Because US equities move together on macro weekends, 152 stock-weekend readings span <strong>18 shared weekends</strong> — not 152 independent bets. Summary proportions display 95% Wilson confidence intervals alongside distinct weekend counts. Official calendar: <a href="${NYSE_CALENDAR_SOURCE_URL}" target="_blank" rel="noopener">NYSE hours &amp; holidays</a>.</p>
       </div>
     `,
   });
@@ -124,6 +144,9 @@ export async function handleRequest(
   }
 
   if (url.pathname === "/api/sync" && request.method === "POST") {
+    if (!isAuthorizedAdmin(request, env)) {
+      return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+    }
     const full = url.searchParams.get("full") === "1";
     const run = await runScheduledSync(env, full);
     return Response.json({ ok: true, run });
@@ -135,9 +158,12 @@ export async function handleRequest(
   }
 
   if (url.pathname === "/api/leaderboard") {
-    const { summaries } = await loadLeaderboardData(store);
+    const cp = parseCheckpointParam(url.searchParams.get("checkpoint"));
+    const { summaries, checkpointSummaries } = await loadLeaderboardData(store, cp);
     return Response.json({
       ok: true,
+      checkpoint: cp,
+      checkpointSummaries,
       summaries: summaries.map(({ spec, ...rest }) => ({
         ...rest,
         tier: spec.tier,
@@ -149,7 +175,9 @@ export async function handleRequest(
   if (url.pathname === "/api/gaps") {
     const symbol = url.searchParams.get("symbol") ?? undefined;
     const underlying = url.searchParams.get("underlying") ?? undefined;
-    const gaps = await store.listWeekendGaps({ symbol, underlying });
+    const cpParam = url.searchParams.get("checkpoint");
+    const checkpoint = cpParam ? parseCheckpointParam(cpParam) : undefined;
+    const gaps = await store.listWeekendGaps({ symbol, underlying, checkpoint });
     return Response.json({ ok: true, count: gaps.length, gaps });
   }
 
@@ -159,22 +187,29 @@ export async function handleRequest(
     if (!spec) {
       return Response.json({ ok: false, error: `Unknown token: ${sym}` }, { status: 404 });
     }
-    const gaps = await store.listWeekendGaps({ symbol: spec.symbol });
+    const cpParam = url.searchParams.get("checkpoint");
+    const checkpoint = cpParam ? parseCheckpointParam(cpParam) : undefined;
+    const gaps = await store.listWeekendGaps({ symbol: spec.symbol, checkpoint });
     return Response.json({ ok: true, token: spec, count: gaps.length, gaps });
   }
 
   if (url.pathname === "/") {
-    const [{ summaries, allGaps }, live, runs] = await Promise.all([
-      loadLeaderboardData(store),
+    const cp = parseCheckpointParam(url.searchParams.get("checkpoint"));
+    const [{ summaries, checkpointSummaries, cpGaps }, live, runs, notes] = await Promise.all([
+      loadLeaderboardData(store, cp),
       buildLiveTapeSnapshot(store),
       store.listSyncRuns(1),
+      store.listMondayNotes(),
     ]);
     return new Response(
       renderDashboardPage({
+        activeCheckpoint: cp,
+        checkpointSummaries,
         summaries,
-        observations: allGaps,
+        observations: cpGaps,
         live,
         lastSync: runs[0] ?? null,
+        latestNoteWindowId: notes[0]?.windowId ?? live.lastCompletedWindowId ?? null,
       }),
       { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }
     );
@@ -194,7 +229,8 @@ export async function handleRequest(
     if (!spec) {
       return new Response("Stock token not found", { status: 404 });
     }
-    const { summaries, allGaps } = await loadLeaderboardData(store);
+    const cp = parseCheckpointParam(url.searchParams.get("checkpoint"));
+    const { summaries, allGaps } = await loadLeaderboardData(store, cp);
     const currentSummary = summaries.find((s) => s.symbol === spec.symbol)!;
     const tokenObs = allGaps.filter((g) => g.symbol === spec.symbol);
     const siblings = getTokensForUnderlying(spec.underlying).filter((t) => t.symbol !== spec.symbol);
@@ -219,14 +255,12 @@ export async function handleRequest(
   }
 
   if (url.pathname === "/api/notes/generate" && request.method === "POST") {
+    if (!isAuthorizedAdmin(request, env)) {
+      return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+    }
     const windowId = url.searchParams.get("window") ?? undefined;
     try {
-      const note = await generateAndStoreMondayNote({
-        store,
-        windowId,
-        openRouterApiKey: env.OPENROUTER_API_KEY,
-        openRouterModel: env.OPENROUTER_MODEL,
-      });
+      const note = await generateAndStoreMondayNote({ store, windowId });
       return Response.json({ ok: true, note });
     } catch (err) {
       return Response.json(
@@ -248,18 +282,34 @@ export async function handleRequest(
     });
   }
 
+  if (url.pathname.startsWith("/notes/") && url.pathname.endsWith("/card.png")) {
+    const rawId = url.pathname.slice("/notes/".length, -"/card.png".length);
+    const id = decodeURIComponent(rawId);
+    let note = await store.getMondayNote(id);
+    if (!note) {
+      try {
+        note = await generateAndStoreMondayNote({ store, windowId: id });
+      } catch {
+        return new Response("Share card not found", { status: 404 });
+      }
+    }
+    const pngBytes = await renderSvgToPng(renderMondayShareCardSvg(note));
+    return new Response(Buffer.from(pngBytes), {
+      status: 200,
+      headers: {
+        "content-type": "image/png",
+        "cache-control": "public, max-age=3600",
+      },
+    });
+  }
+
   if (url.pathname.startsWith("/notes/") && url.pathname.endsWith("/card.svg")) {
     const rawId = url.pathname.slice("/notes/".length, -"/card.svg".length);
     const id = decodeURIComponent(rawId);
     let note = await store.getMondayNote(id);
     if (!note) {
       try {
-        note = await generateAndStoreMondayNote({
-          store,
-          windowId: id,
-          openRouterApiKey: env.OPENROUTER_API_KEY,
-          openRouterModel: env.OPENROUTER_MODEL,
-        });
+        note = await generateAndStoreMondayNote({ store, windowId: id });
       } catch {
         return new Response("Share card not found", { status: 404 });
       }
@@ -275,12 +325,7 @@ export async function handleRequest(
     let note = await store.getMondayNote(id);
     if (!note) {
       try {
-        note = await generateAndStoreMondayNote({
-          store,
-          windowId: id,
-          openRouterApiKey: env.OPENROUTER_API_KEY,
-          openRouterModel: env.OPENROUTER_MODEL,
-        });
+        note = await generateAndStoreMondayNote({ store, windowId: id });
       } catch {
         return new Response("Monday note not found", { status: 404 });
       }

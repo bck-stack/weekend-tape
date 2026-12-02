@@ -8,5 +8,10 @@ binding = "TAPE_DB"
 database_name = "weekend-tape-db"
 database_id = "local-weekend-tape-db"
 
+[[rules]]
+type = "Data"
+globs = ["**/*.ttf"]
+fallthrough = true
+
 [triggers]
 crons = ["*/15 * * * *"]

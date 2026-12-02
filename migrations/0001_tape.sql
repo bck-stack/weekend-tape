@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS equity_bars (
 );
 
 CREATE TABLE IF NOT EXISTS weekend_gaps (
+  checkpoint TEXT NOT NULL DEFAULT 'mon_pre_open',
+  checkpoint_utc_ms INTEGER NOT NULL DEFAULT 0,
   symbol TEXT NOT NULL,
   window_id TEXT NOT NULL,
   underlying TEXT NOT NULL,
@@ -73,8 +75,10 @@ CREATE TABLE IF NOT EXISTS weekend_gaps (
   low_liquidity_warning INTEGER NOT NULL,
   data_status TEXT NOT NULL,
   updated_at TEXT NOT NULL,
-  PRIMARY KEY (symbol, window_id)
+  PRIMARY KEY (symbol, window_id, checkpoint)
 );
+
+CREATE INDEX IF NOT EXISTS idx_weekend_gaps_cp ON weekend_gaps(checkpoint, symbol);
 
 CREATE TABLE IF NOT EXISTS monday_notes (
   window_id TEXT PRIMARY KEY,

@@ -11,6 +11,7 @@ import {
   marketOpenUtcMs,
 } from "../src/market/calendar.js";
 import { parseYahooChartResponse } from "../src/market/yahoo.js";
+import { checkpointUtcMs } from "../src/metrics/engine.js";
 
 describe("NYSE market calendar", () => {
   it("detects EDT and EST market open/close UTC instants accurately", () => {
@@ -77,5 +78,35 @@ describe("Yahoo Finance TSLA daily fixture alignment", () => {
     const monOpen = byDate.get("2026-11-30")!.open;
     expect(friClose).toBeGreaterThan(300);
     expect(monOpen).toBeGreaterThan(300);
+  });
+});
+
+describe("weekend checkpoint UTC timestamps", () => {
+  it("computes accurate cutoffs across normal, DST-shift, Thanksgiving half-day, and Labor Day Tuesday opens", () => {
+    const windows = buildWeekendWindows("2026-09-01", "2026-12-01");
+
+    // Normal EST weekend: Fri 2026-11-06 -> Mon 2026-11-09
+    const normal = windows.find((w) => w.id === "2026-11-06_to_2026-11-09")!;
+    expect(new Date(checkpointUtcMs(normal, "fri_after_hours")).toISOString()).toBe("2026-11-07T01:00:00.000Z"); // Fri 20:00 EST
+    expect(new Date(checkpointUtcMs(normal, "sun_pre_futures")).toISOString()).toBe("2026-11-08T23:00:00.000Z"); // Sun 18:00 EST
+    expect(new Date(checkpointUtcMs(normal, "mon_pre_market")).toISOString()).toBe("2026-11-09T09:00:00.000Z"); // Mon 04:00 EST
+    expect(new Date(checkpointUtcMs(normal, "mon_pre_open")).toISOString()).toBe("2026-11-09T14:30:00.000Z"); // Mon 09:30 EST
+
+    // DST Fall Back weekend: Fri 2026-10-30 (EDT) -> Mon 2026-11-02 (EST)
+    const dst = windows.find((w) => w.id === "2026-10-30_to_2026-11-02")!;
+    expect(new Date(checkpointUtcMs(dst, "fri_after_hours")).toISOString()).toBe("2026-10-31T00:00:00.000Z"); // Fri 20:00 EDT (-4)
+    expect(new Date(checkpointUtcMs(dst, "sun_pre_futures")).toISOString()).toBe("2026-11-01T23:00:00.000Z"); // Sun 18:00 EST (-5)
+    expect(new Date(checkpointUtcMs(dst, "mon_pre_market")).toISOString()).toBe("2026-11-02T09:00:00.000Z"); // Mon 04:00 EST (-5)
+
+    // Thanksgiving Black Friday 13:00 ET early close (+4h = 17:00 ET = 22:00 UTC)
+    const thx = windows.find((w) => w.id === "2026-11-27_to_2026-11-30")!;
+    expect(new Date(checkpointUtcMs(thx, "fri_after_hours")).toISOString()).toBe("2026-11-27T22:00:00.000Z");
+    expect(new Date(checkpointUtcMs(thx, "sun_pre_futures")).toISOString()).toBe("2026-11-29T23:00:00.000Z");
+
+    // Labor Day 3-day weekend: Fri Sep 4 -> Tue Sep 8 (EDT = -4h)
+    const labor = windows.find((w) => w.id === "2026-09-04_to_2026-09-08")!;
+    expect(new Date(checkpointUtcMs(labor, "sun_pre_futures")).toISOString()).toBe("2026-09-07T22:00:00.000Z"); // Mon evening before Tue open
+    expect(new Date(checkpointUtcMs(labor, "mon_pre_market")).toISOString()).toBe("2026-09-08T08:00:00.000Z"); // Tue 04:00 EDT
+    expect(new Date(checkpointUtcMs(labor, "mon_pre_open")).toISOString()).toBe("2026-09-08T13:30:00.000Z"); // Tue 09:30 EDT
   });
 });

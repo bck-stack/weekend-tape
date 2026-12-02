@@ -4,7 +4,15 @@ import { describe, expect, it } from "vitest";
 import { parseOhlcvList } from "../src/coingecko/client.js";
 import { buildWeekendWindows } from "../src/market/calendar.js";
 import { parseYahooChartResponse } from "../src/market/yahoo.js";
-import { evaluateWeekendWindows, summarizeTokenAccuracy } from "../src/metrics/engine.js";
+import {
+  CHECKPOINT_IDS,
+  evaluateWeekendWindows,
+  summarizeAllCheckpoints,
+  summarizeTokenAccuracy,
+  wilsonInterval,
+} from "../src/metrics/engine.js";
+import { estimatePoolTradeImpact } from "../src/metrics/liquidity.js";
+import { PRIMARY_TOKENS } from "../src/universe/tokens.js";
 
 function loadRealTslaData() {
   const ohlcvRaw = JSON.parse(
@@ -138,5 +146,62 @@ describe("weekend gap metrics engine", () => {
     expect(summary.sampleCount).toBe(1);
     expect(summary.hasMinimumSample).toBe(false);
     expect(summary.lowLiquidityRate).toBe(1);
+  });
+
+  it("matches all four checkpoints for TSLAx Nov 27 weekend and computes Wilson CI + clustered distinct weekends", () => {
+    const { candles, stockBars } = loadRealTslaData();
+    const windows = buildWeekendWindows("2026-10-20", "2026-12-01");
+    const allObs = CHECKPOINT_IDS.flatMap((cp) =>
+      evaluateWeekendWindows(windows, stockBars, candles, {
+        symbol: "TSLAx",
+        underlying: "TSLA",
+        issuer: "xStocks",
+        poolLiquidityUsd: 2209510,
+        checkpoint: cp,
+      })
+    );
+
+    const findNov27 = (cp: (typeof CHECKPOINT_IDS)[number]) =>
+      allObs.find((o) => o.checkpoint === cp && o.windowId === "2026-11-27_to_2026-11-30")!;
+
+    expect(findNov27("fri_after_hours").impliedGapPct * 100).toBeCloseTo(-0.0141, 2);
+    expect(findNov27("sun_pre_futures").impliedGapPct * 100).toBeCloseTo(1.0996, 2);
+    expect(findNov27("mon_pre_market").impliedGapPct * 100).toBeCloseTo(2.6309, 2);
+    expect(findNov27("mon_pre_open").impliedGapPct * 100).toBeCloseTo(3.829, 2);
+
+    // Duplicate across a second symbol sharing the exact same weekend IDs to verify clustering
+    const twoStocksSameWeekends = [
+      ...allObs,
+      ...allObs.map((o) => ({ ...o, symbol: "NVDAx", underlying: "NVDA" })),
+    ];
+    const cpSummaries = summarizeAllCheckpoints(twoStocksSameWeekends);
+    const sunSummary = cpSummaries.find((c) => c.checkpoint === "sun_pre_futures")!;
+    expect(sunSummary.pairCount).toBe(sunSummary.distinctWeekends * 2);
+    expect(sunSummary.wilson95).not.toBeNull();
+    expect(sunSummary.wilson95!.low).toBeGreaterThan(0);
+    expect(sunSummary.wilson95!.high).toBeLessThanOrEqual(1);
+
+    // Reference check for Wilson 95% on 116/152
+    const w116 = wilsonInterval(116, 152);
+    expect(w116.low).toBeCloseTo(0.689, 2);
+    expect(w116.high).toBeCloseTo(0.824, 2);
+  });
+
+  it("computes $1,000 and $10,000 buy/sell weekend liquidity impacts for all 9 primary pools", () => {
+    for (const spec of PRIMARY_TOKENS) {
+      const profile = estimatePoolTradeImpact(
+        spec.symbol,
+        spec.poolAddress,
+        spec.dexId,
+        spec.observedLiquidityUsd,
+        50_000
+      );
+      expect(profile.impacts.length).toBe(2);
+      expect(profile.impacts[0].orderSizeUsd).toBe(1000);
+      expect(profile.impacts[1].orderSizeUsd).toBe(10000);
+      expect(profile.impacts[0].buyImpactPct!).toBeGreaterThan(0);
+      expect(profile.impacts[1].sellImpactPct!).toBeGreaterThan(profile.impacts[0].sellImpactPct!);
+      expect(profile.warningText).toContain("Thin weekend pools move more on small orders");
+    }
   });
 });

@@ -1,11 +1,33 @@
-import type { TokenAccuracySummary, WeekendGapObservation } from "../metrics/engine.js";
+import {
+  CHECKPOINT_IDS,
+  summarizeTokenAccuracy,
+  type CheckpointId,
+  type TokenAccuracySummary,
+  type WeekendGapObservation,
+} from "../metrics/engine.js";
+import { estimatePoolTradeImpact } from "../metrics/liquidity.js";
 import type { StockTokenSpec } from "../universe/tokens.js";
 import { escHtml, fmtNum, fmtPct, fmtUsd, renderPageShell } from "./layout.js";
 
+const CP_SHORT: Record<CheckpointId, string> = {
+  fri_after_hours: "Fri 20:00 ET (after-hours)",
+  sun_pre_futures: "Sun 18:00 ET (pre-futures)",
+  mon_pre_market: "Mon 04:00 ET (pre-market)",
+  mon_pre_open: "Mon 09:30 ET (open)",
+};
+
 function renderStockGapChartSvg(symbol: string, observations: WeekendGapObservation[]): string {
-  const rows = [...observations].filter((o) => o.dataStatus === "complete").reverse();
+  // Chart compares the pre-market 04:00 ET implied gap against actual Monday open gap
+  const preMarketRows = [...observations]
+    .filter((o) => o.checkpoint === "mon_pre_market" && o.dataStatus === "complete")
+    .reverse();
+  const rows =
+    preMarketRows.length > 0
+      ? preMarketRows
+      : [...observations].filter((o) => o.checkpoint === "mon_pre_open" && o.dataStatus === "complete").reverse();
+
   if (rows.length === 0) {
-    return `<div style="padding:24px;text-align:center;color:#5b616e;">No completed weekend bars recorded yet for ${escHtml(symbol)}.</div>`;
+    return `<div style="padding:24px;text-align:center;color:#525866;">No completed weekend bars recorded yet for ${escHtml(symbol)}.</div>`;
   }
 
   const w = Math.max(680, rows.length * 42 + 90);
@@ -43,32 +65,32 @@ function renderStockGapChartSvg(symbol: string, observations: WeekendGapObservat
       const volBarY = volTop + volH - volBarH;
 
       const label = r.openDateEt.slice(5);
-      const tip = `${r.windowId}: Implied ${fmtPct(r.impliedGapPct)} vs Actual ${fmtPct(r.actualGapPct)} · Wkd Vol ${fmtUsd(r.weekendVolumeUsd, true)}`;
+      const tip = `${r.windowId}: Solana 04:00 ET read ${fmtPct(r.impliedGapPct)} vs Opened ${fmtPct(r.actualGapPct)} · Wkd Vol ${fmtUsd(r.weekendVolumeUsd, true)}`;
 
       return `<g>
         <title>${escHtml(tip)}</title>
         <rect x="${(xCenter - barW - 1).toFixed(1)}" y="${impBarY.toFixed(1)}" width="${barW.toFixed(1)}" height="${impBarH.toFixed(1)}" fill="#0f5c4d" rx="1.5" />
         <rect x="${(xCenter + 1).toFixed(1)}" y="${actBarY.toFixed(1)}" width="${barW.toFixed(1)}" height="${actBarH.toFixed(1)}" fill="#d97706" rx="1.5" />
         <rect x="${(xCenter - barW).toFixed(1)}" y="${volBarY.toFixed(1)}" width="${(barW * 2).toFixed(1)}" height="${Math.max(1, volBarH).toFixed(1)}" fill="#8fa39d" fill-opacity="0.65" />
-        ${i % Math.max(1, Math.ceil(rows.length / 10)) === 0 ? `<text x="${xCenter.toFixed(1)}" y="${h - 10}" text-anchor="middle" font-size="10" fill="#5b616e">${escHtml(label)}</text>` : ""}
+        ${i % Math.max(1, Math.ceil(rows.length / 10)) === 0 ? `<text x="${xCenter.toFixed(1)}" y="${h - 10}" text-anchor="middle" font-size="10" fill="#525866">${escHtml(label)}</text>` : ""}
       </g>`;
     })
     .join("");
 
   return `<div style="overflow-x:auto;">
-    <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${escHtml(symbol)} implied vs actual weekend gap history" style="width:100%;min-width:620px;height:auto;display:block;">
+    <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${escHtml(symbol)} weekend implied vs actual gap history" style="width:100%;min-width:620px;height:auto;display:block;">
       <rect x="${padL}" y="${padT}" width="${w - padL - padR}" height="${gapPlotH}" fill="#fbfaf7" stroke="#dad5c9" />
       <line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${w - padR}" y2="${zeroY.toFixed(1)}" stroke="#8d877a" />
       <rect x="${padL + 8}" y="${padT + 8}" width="10" height="10" fill="#0f5c4d" />
-      <text x="${padL + 22}" y="${padT + 17}" font-size="11" fill="#16181d">Solana Implied Gap (4h VWAP)</text>
-      <rect x="${padL + 195}" y="${padT + 8}" width="10" height="10" fill="#d97706" />
-      <text x="${padL + 209}" y="${padT + 17}" font-size="11" fill="#16181d">Wall St Actual Monday Gap</text>
-      <text x="6" y="${padT + 12}" font-size="10" fill="#5b616e">+${(maxGap * 100).toFixed(1)}%</text>
-      <text x="16" y="${zeroY + 4}" font-size="10" fill="#5b616e">0%</text>
-      <text x="6" y="${padT + gapPlotH - 4}" font-size="10" fill="#5b616e">-${(maxGap * 100).toFixed(1)}%</text>
-      <text x="6" y="${volTop + 12}" font-size="10" fill="#5b616e">Vol</text>
+      <text x="${padL + 22}" y="${padT + 17}" font-size="11" fill="#16181d">Solana Implied Gap (Mon 04:00 ET)</text>
+      <rect x="${padL + 215}" y="${padT + 8}" width="10" height="10" fill="#d97706" />
+      <text x="${padL + 229}" y="${padT + 17}" font-size="11" fill="#16181d">Wall St Actual Monday Open Gap</text>
+      <text x="6" y="${padT + 12}" font-size="10" fill="#525866">+${(maxGap * 100).toFixed(1)}%</text>
+      <text x="16" y="${zeroY + 4}" font-size="10" fill="#525866">0%</text>
+      <text x="6" y="${padT + gapPlotH - 4}" font-size="10" fill="#525866">-${(maxGap * 100).toFixed(1)}%</text>
+      <text x="6" y="${volTop + 12}" font-size="10" fill="#525866">Vol</text>
       ${items}
-      <text x="${w - padR}" y="${volTop + volH}" text-anchor="end" font-size="10" fill="#5b616e">Data by CoinGecko API</text>
+      <text x="${w - padR}" y="${volTop + volH}" text-anchor="end" font-size="10" fill="#525866">Data by CoinGecko API</text>
     </svg>
   </div>`;
 }
@@ -83,10 +105,54 @@ export function renderStockDetailPage(input: {
   const edgeClass =
     summary.maeEdgePct == null ? "" : summary.maeEdgePct > 0 ? "pos" : "neg";
 
+  // Group all observations by windowId so each weekend row shows all 4 checkpoints
+  const byWindow = new Map<string, Map<CheckpointId, WeekendGapObservation>>();
+  for (const o of observations) {
+    let inner = byWindow.get(o.windowId);
+    if (!inner) {
+      inner = new Map();
+      byWindow.set(o.windowId, inner);
+    }
+    inner.set(o.checkpoint, o);
+  }
+  const sortedWindowIds = [...byWindow.keys()].sort((a, b) => b.localeCompare(a));
+
+  const latestMonObs =
+    observations.find((o) => o.checkpoint === "mon_pre_open" && o.dataStatus === "complete") ??
+    observations.find((o) => o.dataStatus === "complete");
+  const liqProfile = estimatePoolTradeImpact(
+    spec.symbol,
+    spec.poolAddress,
+    spec.dexId,
+    summary.latestLiquidityUsd,
+    latestMonObs?.weekendVolumeUsd ?? null
+  );
+
+  const cpBreakdownRows = CHECKPOINT_IDS.map((cp) => {
+    const cpObs = observations.filter(
+      (o) => o.checkpoint === cp && o.dataStatus === "complete" && o.preOpenVolumeUsd > 0
+    );
+    const cpSummary = summarizeTokenAccuracy(cpObs, {
+      symbol: spec.symbol,
+      underlying: spec.underlying,
+      issuer: spec.issuer,
+      latestLiquidityUsd: summary.latestLiquidityUsd,
+    });
+    const savClass = cpSummary.maeEdgePct == null ? "" : cpSummary.maeEdgePct > 0 ? "pos" : "neg";
+    return `<tr>
+      <td><strong>${escHtml(CP_SHORT[cp])}</strong></td>
+      <td class="num">${cpSummary.sampleCount}</td>
+      <td class="num">${fmtPct(cpSummary.directionHitRate, 1, false)}</td>
+      <td class="num">${fmtPct(cpSummary.impliedMaePct, 2, false)}</td>
+      <td class="num">${fmtPct(cpSummary.zeroBaselineMaePct, 2, false)}</td>
+      <td class="num ${savClass}">${fmtPct(cpSummary.maeEdgePct, 2, true)}</td>
+    </tr>`;
+  }).join("");
+
   const siblingBanner = sibling
     ? `<div class="banner">
         <div>
-          <strong>Cross-Issuer Comparison:</strong> Compare <span class="mono">${escHtml(spec.symbol)}</span> (${escHtml(spec.issuer)}) against <a href="/stocks/${encodeURIComponent(sibling.spec.symbol)}" class="mono" style="font-weight:700;">${escHtml(sibling.spec.symbol)}</a> (${escHtml(sibling.spec.issuer)}, ${escHtml(sibling.spec.dexId)}, ${fmtUsd(sibling.summary.latestLiquidityUsd, true)} liq, n=${sibling.summary.sampleCount}).
+          <strong>Cross-Issuer Comparison:</strong> Compare <span class="mono">${escHtml(spec.symbol)}</span> (${escHtml(spec.issuer)}) against <a href="/stocks/${encodeURIComponent(sibling.spec.symbol)}" class="mono" style="font-weight:700;">${escHtml(sibling.spec.symbol)}</a> (${escHtml(sibling.spec.issuer)}, ${escHtml(sibling.spec.dexId)}, ${fmtUsd(sibling.summary.latestLiquidityUsd, true)} pool depth).
         </div>
         <a href="/stocks/${encodeURIComponent(sibling.spec.symbol)}" class="nav-link">Inspect ${escHtml(sibling.spec.symbol)} -&gt;</a>
       </div>`
@@ -95,49 +161,59 @@ export function renderStockDetailPage(input: {
   const sampleNotice = !summary.hasMinimumSample
     ? `<div class="banner banner-warn">
         <div>
-          <strong>Insufficient Sample Notice:</strong> Only ${summary.sampleCount} completed weekend(s) recorded (minimum threshold is 4 weekends before interpreting accuracy statistics).
+          <strong>Small Sample Notice:</strong> Only ${summary.sampleCount} completed weekend(s) recorded (minimum is 4 weekends before trusting accuracy stats).
         </div>
       </div>`
     : "";
 
-  const rowsHtml = observations
-    .map((o) => {
-      if (o.dataStatus !== "complete") {
-        return `<tr>
-          <td class="mono">${escHtml(o.closeDateEt)} -&gt; ${escHtml(o.openDateEt)}</td>
-          <td class="num">${fmtUsd(o.stockClosePrice)}</td>
-          <td class="num">${fmtUsd(o.stockOpenPrice)}</td>
-          <td class="num">${fmtPct(o.actualGapPct)}</td>
-          <td colspan="6"><span class="pill pill-muted">Missing token OHLCV</span></td>
-        </tr>`;
-      }
-      const badge = o.directionHit
-        ? `<span class="pill pill-good">HIT</span>`
-        : `<span class="pill pill-bad">MISS</span>`;
+  const weekendRowsHtml = sortedWindowIds
+    .map((winId) => {
+      const m = byWindow.get(winId)!;
+      const ref = m.get("mon_pre_market") ?? m.get("mon_pre_open") ?? [...m.values()][0];
+      if (!ref) return "";
+      const fri = m.get("fri_after_hours");
+      const sun = m.get("sun_pre_futures");
+      const mon4 = m.get("mon_pre_market");
+      const mon930 = m.get("mon_pre_open");
+
+      const fmtCp = (ob: WeekendGapObservation | undefined) =>
+        ob && ob.dataStatus === "complete"
+          ? `<span class="${ob.impliedGapPct >= 0 ? "pos" : "neg"}">${fmtPct(ob.impliedGapPct)}</span> <span class="metric-sub">${ob.directionHit ? "✓" : "✕"}</span>`
+          : `<span class="metric-sub">N/A</span>`;
+
       const specialFlags = [
-        o.isEarlyClose ? `<span class="pill pill-muted">13:00 ET Close</span>` : "",
-        o.isExtendedHoliday ? `<span class="pill pill-muted">Holiday</span>` : "",
-        o.lowLiquidityWarning ? `<span class="pill pill-warn">Thin Vol/Liq</span>` : "",
+        ref.isEarlyClose ? `<span class="pill pill-muted">13:00 ET Close</span>` : "",
+        ref.isExtendedHoliday ? `<span class="pill pill-muted">Holiday</span>` : "",
+        ref.lowLiquidityWarning ? `<span class="pill pill-warn">Thin Pool/Vol</span>` : "",
       ]
         .filter(Boolean)
         .join(" ");
 
       return `<tr>
         <td>
-          <div class="mono">${escHtml(o.closeDateEt)} -&gt; ${escHtml(o.openDateEt)}</div>
-          <div class="metric-sub">${o.durationHours}h ${specialFlags}</div>
+          <div class="mono">${escHtml(ref.closeDateEt)} to ${escHtml(ref.openDateEt)}</div>
+          <div class="metric-sub">${ref.durationHours}h ${specialFlags}</div>
         </td>
-        <td class="num">${fmtUsd(o.stockClosePrice)}</td>
-        <td class="num">${fmtUsd(o.stockOpenPrice)}</td>
-        <td class="num">${fmtUsd(o.tokenFriClosePrice)} <span class="metric-sub">(${fmtPct(o.fridayPremiumPct, 2, true)})</span></td>
-        <td class="num">${fmtUsd(o.preOpenVwap)} <span class="metric-sub">(${o.preOpenVwapHours}h)</span></td>
-        <td class="num ${o.impliedGapPct >= 0 ? "pos" : "neg"}">${fmtPct(o.impliedGapPct)}</td>
-        <td class="num ${o.actualGapPct >= 0 ? "pos" : "neg"}">${fmtPct(o.actualGapPct)}</td>
-        <td class="num">${fmtPct(o.absErrorPct, 2, false)} <span class="metric-sub">vs ${fmtPct(o.zeroBaselineAbsErrorPct, 2, false)}</span></td>
-        <td class="num">${fmtUsd(o.weekendVolumeUsd, true)}</td>
-        <td>${badge}</td>
+        <td class="num">${fmtUsd(ref.stockClosePrice)}</td>
+        <td class="num">${fmtUsd(ref.stockOpenPrice)}</td>
+        <td class="num ${ref.actualGapPct >= 0 ? "pos" : "neg"}">${fmtPct(ref.actualGapPct)}</td>
+        <td class="num">${fmtCp(fri)}</td>
+        <td class="num">${fmtCp(sun)}</td>
+        <td class="num">${fmtCp(mon4)}</td>
+        <td class="num">${fmtCp(mon930)}</td>
+        <td class="num">${fmtUsd(mon930?.weekendVolumeUsd ?? ref.weekendVolumeUsd, true)}</td>
       </tr>`;
     })
+    .join("");
+
+  const liquidityRows = liqProfile.impacts
+    .map(
+      (imp) => `<tr>
+        <td class="mono"><strong>${fmtUsd(imp.orderSizeUsd, true)} Order</strong></td>
+        <td class="num">${imp.buyImpactPct != null ? fmtPct(imp.buyImpactPct, 2, false) : "N/A (CLOB / sparse)"}</td>
+        <td class="num">${imp.sellImpactPct != null ? fmtPct(imp.sellImpactPct, 2, false) : "N/A (CLOB / sparse)"}</td>
+      </tr>`
+    )
     .join("");
 
   const bodyHtml = `
@@ -149,34 +225,76 @@ export function renderStockDetailPage(input: {
     ${sampleNotice}
     ${siblingBanner}
 
-    <section aria-label="Token metrics" class="grid-cards">
+    <section aria-label="Pre-market checkpoint summary" class="grid-cards">
       <div class="card">
-        <div class="metric-label">Direction Hit Rate</div>
+        <div class="metric-label">Mon 04:00 ET Direction Right</div>
         <div class="metric-val">${fmtPct(summary.directionHitRate, 1, false)}</div>
         <div class="metric-sub">${summary.sampleCount} completed weekends</div>
       </div>
       <div class="card">
-        <div class="metric-label">Model MAE vs 0% Baseline</div>
+        <div class="metric-label">Solana Average Miss</div>
         <div class="metric-val">${fmtPct(summary.impliedMaePct, 2, false)}</div>
-        <div class="metric-sub">Baseline: ${fmtPct(summary.zeroBaselineMaePct, 2, false)} · Edge: <span class="${edgeClass}">${fmtPct(summary.maeEdgePct, 2, true)}</span></div>
+        <div class="metric-sub">"No change" miss: ${fmtPct(summary.zeroBaselineMaePct, 2, false)}</div>
       </div>
       <div class="card">
-        <div class="metric-label">Pearson Correlation (r)</div>
-        <div class="metric-val">${fmtNum(summary.pearsonR, 2)}</div>
-        <div class="metric-sub">Avg Fri Basis: ${fmtPct(summary.avgFridayPremiumPct, 2, true)}</div>
+        <div class="metric-label">Better Than "No Change" By</div>
+        <div class="metric-val ${edgeClass}">${fmtPct(summary.maeEdgePct, 2, true)}</div>
+        <div class="metric-sub">Avg Fri basis: ${fmtPct(summary.avgFridayPremiumPct, 2, true)}</div>
       </div>
       <div class="card">
-        <div class="metric-label">Pool Liquidity &amp; Wkd Vol</div>
+        <div class="metric-label">Pool Depth &amp; Weekend Vol</div>
         <div class="metric-val">${fmtUsd(summary.latestLiquidityUsd, true)}</div>
-        <div class="metric-sub">Avg weekend vol: ${fmtUsd(summary.avgWeekendVolumeUsd, true)}</div>
+        <div class="metric-sub">Avg weekend volume: ${fmtUsd(summary.avgWeekendVolumeUsd, true)}</div>
       </div>
     </section>
 
-    <h2>Weekend-by-Weekend Gap Accuracy &amp; Activity</h2>
+    <h2>When Did Solana Know? (All Four Checkpoints for ${escHtml(spec.symbol)})</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Checkpoint</th>
+            <th class="num">Weekends</th>
+            <th class="num">Direction Right</th>
+            <th class="num">Solana Avg Miss</th>
+            <th class="num">"No Change" Miss</th>
+            <th class="num">Better Than "No Change" By</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${cpBreakdownRows}
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Weekend Liquidity &amp; Order Impact</h2>
+    <div class="banner">
+      <div>
+        <strong>${escHtml(liqProfile.warningText)}</strong>
+        <div class="metric-sub" style="margin-top:4px;">${escHtml(liqProfile.sourceNote)} · Data by CoinGecko API</div>
+      </div>
+      <span class="mono" style="font-weight:700;">Pool: ${fmtUsd(liqProfile.liquidityUsd, true)}</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Hypothetical Weekend Order Size</th>
+            <th class="num">Estimated Buy Impact</th>
+            <th class="num">Estimated Sell Impact</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${liquidityRows}
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Weekend-by-Weekend Gap History (Mon 04:00 ET vs Actual Open)</h2>
     <div class="chart-box">
       ${renderStockGapChartSvg(spec.symbol, observations)}
       <div class="chart-caption">
-        <span>Each cluster compares 4h pre-open Solana VWAP implied gap against actual Wall Street Monday opening gap</span>
+        <span>Each bar pair compares Solana's 04:00 ET pre-market read against Wall Street's 09:30 ET Monday opening gap</span>
         <span>Zero lookahead · Data by CoinGecko API</span>
       </div>
     </div>
@@ -186,21 +304,27 @@ export function renderStockDetailPage(input: {
         <thead>
           <tr>
             <th>Weekend Window (ET)</th>
-            <th class="num">US Fri Close</th>
-            <th class="num">US Mon Open</th>
-            <th class="num">Token Fri (Basis)</th>
-            <th class="num">Pre-Open VWAP</th>
-            <th class="num">Implied Gap</th>
+            <th class="num">Fri Close</th>
+            <th class="num">Mon Open</th>
             <th class="num">Actual Gap</th>
-            <th class="num">Abs Err vs 0%</th>
+            <th class="num">Fri 20:00</th>
+            <th class="num">Sun 18:00</th>
+            <th class="num">Mon 04:00</th>
+            <th class="num">Mon 09:30</th>
             <th class="num">Wkd Vol</th>
-            <th>Direction</th>
           </tr>
         </thead>
         <tbody>
-          ${rowsHtml || '<tr><td colspan="10">No weekend records found yet.</td></tr>'}
+          ${weekendRowsHtml || '<tr><td colspan="9">No weekend records found yet.</td></tr>'}
         </tbody>
       </table>
+    </div>
+
+    <div class="card">
+      <h3>Statistical Detail</h3>
+      <p class="metric-sub" style="margin:0;">
+        Correlation (Pearson r at active checkpoint): <strong class="mono">${fmtNum(summary.pearsonR, 2)}</strong> · Direction hits when using last hourly trade instead of 4h average: <strong class="mono">${fmtPct(summary.lastTradeHitRate, 1, false)}</strong>.
+      </p>
     </div>
   `;
 

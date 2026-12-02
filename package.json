@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@resvg/resvg-wasm": "^2.6.2",
     "zod": "^3.24.0"
   },
   "devDependencies": {

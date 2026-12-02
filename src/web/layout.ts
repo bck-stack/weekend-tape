@@ -33,29 +33,49 @@ export function renderPageShell(options: {
   title: string;
   activeNav: "home" | "live" | "notes" | "methodology";
   bodyHtml: string;
+  ogImageUrl?: string | null;
+  ogDescription?: string | null;
 }): string {
   const navItem = (href: string, label: string, key: "home" | "live" | "notes" | "methodology") => {
     const active = options.activeNav === key;
     return `<a href="${href}" class="nav-link${active ? " active" : ""}"${active ? ' aria-current="page"' : ""}>${escHtml(label)}</a>`;
   };
 
+  const desc =
+    options.ogDescription ||
+    "Solana tokenized stocks price Wall Street news when US markets are closed. Track when Solana sees Monday opening gaps first.";
+  const metaTags = options.ogImageUrl
+    ? `
+  <meta name="description" content="${escHtml(desc)}" />
+  <meta property="og:title" content="${escHtml(options.title)} — Weekend Tape" />
+  <meta property="og:description" content="${escHtml(desc)}" />
+  <meta property="og:image" content="${escHtml(options.ogImageUrl)}" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${escHtml(options.title)} — Weekend Tape" />
+  <meta name="twitter:description" content="${escHtml(desc)}" />
+  <meta name="twitter:image" content="${escHtml(options.ogImageUrl)}" />`
+    : `
+  <meta name="description" content="${escHtml(desc)}" />`;
+
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${escHtml(options.title)} — Weekend Tape</title>
+  <title>${escHtml(options.title)} — Weekend Tape</title>${metaTags}
   <style>
     :root {
       --bg: #f6f4ef;
       --surface: #ffffff;
       --surface-alt: #efece4;
       --ink: #16181d;
-      --muted: #5b616e;
+      --muted: #525866;
       --border: #dad5c9;
       --accent: #0f5c4d;
       --accent-soft: #e4f1ed;
-      --warn: #a15c00;
+      --warn: #8c4b00;
       --warn-bg: #fff3db;
       --bad: #a62626;
       --bad-bg: #fdeaea;
@@ -95,13 +115,13 @@ export function renderPageShell(options: {
       top: 0;
       z-index: 20;
     }
-    .wrap { max-width: 1180px; margin: 0 auto; padding: 0 18px; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
     .topbar-inner {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
       padding: 12px 0;
     }
     .brand {
@@ -135,16 +155,36 @@ export function renderPageShell(options: {
       background: var(--ink);
       color: #fff;
     }
-    main { padding: 24px 0 48px; }
-    h1 { font-size: 1.8rem; letter-spacing: -0.02em; margin: 0 0 8px; line-height: 1.2; }
-    h2 { font-size: 1.25rem; margin: 28px 0 10px; letter-spacing: -0.01em; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 12px 0 14px;
+    }
+    .tab-link {
+      padding: 7px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-weight: 650;
+    }
+    .tab-link.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    main { padding: 22px 0 44px; }
+    h1 { font-size: 1.75rem; letter-spacing: -0.02em; margin: 0 0 8px; line-height: 1.22; }
+    h2 { font-size: 1.22rem; margin: 26px 0 8px; letter-spacing: -0.01em; }
     h3 { font-size: 1.05rem; margin: 0 0 8px; }
-    .lead { color: var(--muted); margin: 0 0 20px; max-width: 72ch; }
+    .lead { color: var(--muted); margin: 0 0 18px; max-width: 74ch; }
     .grid-cards {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
       gap: 12px;
-      margin: 18px 0 24px;
+      margin: 16px 0 22px;
     }
     .card {
       background: var(--surface);
@@ -152,16 +192,16 @@ export function renderPageShell(options: {
       border-radius: 10px;
       padding: 14px 16px;
     }
-    .metric-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
-    .metric-val { font-size: 1.55rem; font-weight: 750; font-family: var(--mono); margin-top: 4px; }
+    .metric-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 650; }
+    .metric-val { font-size: 1.5rem; font-weight: 750; font-family: var(--mono); margin-top: 4px; }
     .metric-sub { font-size: 0.82rem; color: var(--muted); margin-top: 4px; }
     .banner {
       background: var(--surface);
       border: 1px solid var(--border);
       border-left: 4px solid var(--accent);
       border-radius: 8px;
-      padding: 14px 16px;
-      margin: 16px 0;
+      padding: 12px 15px;
+      margin: 14px 0;
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
@@ -187,7 +227,8 @@ export function renderPageShell(options: {
       border: 1px solid var(--border);
       border-radius: 10px;
       overflow-x: auto;
-      margin-bottom: 22px;
+      margin-bottom: 20px;
+      -webkit-overflow-scrolling: touch;
     }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
     th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); }
@@ -195,7 +236,7 @@ export function renderPageShell(options: {
       background: var(--surface-alt);
       font-size: 0.78rem;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.03em;
       color: var(--muted);
       font-weight: 700;
       white-space: nowrap;
@@ -207,7 +248,7 @@ export function renderPageShell(options: {
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 14px 16px;
-      margin-bottom: 24px;
+      margin-bottom: 22px;
     }
     .chart-caption {
       display: flex;
@@ -218,7 +259,8 @@ export function renderPageShell(options: {
       color: var(--muted);
       margin-top: 8px;
     }
-    button.btn {
+    .btn {
+      display: inline-block;
       background: var(--accent);
       color: #fff;
       border: none;
@@ -228,7 +270,6 @@ export function renderPageShell(options: {
       font-size: 0.88rem;
       cursor: pointer;
     }
-    button.btn:disabled { opacity: 0.6; cursor: wait; }
     .mono { font-family: var(--mono); }
     .pos { color: var(--good); font-weight: 650; }
     .neg { color: var(--bad); font-weight: 650; }
@@ -245,8 +286,12 @@ export function renderPageShell(options: {
       gap: 12px;
     }
     @media (max-width: 680px) {
-      h1 { font-size: 1.45rem; }
+      .wrap { padding: 0 12px; }
+      .nav-link { padding: 5px 8px; font-size: 0.82rem; }
+      .lead, .banner, .card, .chart-box { overflow-wrap: anywhere; }
+      h1 { font-size: 1.35rem; }
       th, td { padding: 8px 9px; font-size: 0.82rem; }
+      .metric-val { font-size: 1.3rem; }
     }
   </style>
 </head>
@@ -275,25 +320,6 @@ export function renderPageShell(options: {
       <span>Solana tokenized stock gap telemetry</span>
     </div>
   </footer>
-  <script>
-    async function triggerSync(btnId, statusId, full) {
-      const btn = document.getElementById(btnId);
-      const status = document.getElementById(statusId);
-      if (!btn || !status) return;
-      btn.disabled = true;
-      status.textContent = "Syncing CoinGecko Pro + Yahoo Finance...";
-      try {
-        const res = await fetch(full ? "/api/sync?full=1" : "/api/sync", { method: "POST" });
-        const json = await res.json();
-        if (!res.ok || !json.ok) throw new Error(json.error || "Sync failed");
-        status.textContent = "Synced " + json.run.tokensSynced + " tokens (" + json.run.gapsComputed + " gaps). Reloading...";
-        window.location.reload();
-      } catch (err) {
-        status.textContent = "Sync error: " + (err && err.message ? err.message : String(err));
-        btn.disabled = false;
-      }
-    }
-  </script>
 </body>
 </html>`;
 }

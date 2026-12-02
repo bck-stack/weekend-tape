@@ -1,13 +1,56 @@
 import type { OhlcvCandle } from "../coingecko/client.js";
 import type { WeekendWindow } from "../market/calendar.js";
+import { addCalendarDays, etDateTimeToUtcMs } from "../market/calendar.js";
 import type { EquityDailyBar } from "../market/yahoo.js";
 
 export const DEFAULT_PREOPEN_HOURS = 4;
+
+/**
+ * Checkpoints at which the weekend token price is read. Each one is the end of the
+ * averaging window; only candles that finish at or before it are used.
+ * - fri_after_hours: US after-hours session ends (close + 4h; 20:00 ET on a normal Friday).
+ * - sun_pre_futures: 18:00 ET on the evening before the reopening day, when CME equity
+ *   index futures reopen. Before this point no US venue for these stocks or their index
+ *   futures is trading, so the token price is the only live price.
+ * - mon_pre_market: 04:00 ET on the reopening day, before US pre-market trading starts.
+ * - mon_pre_open: the regular open (09:30 ET). Pre-market prices are public by then, so
+ *   this checkpoint mostly shows that tokens track pre-market; it is not a forecast.
+ */
+export type CheckpointId = "fri_after_hours" | "sun_pre_futures" | "mon_pre_market" | "mon_pre_open";
+export const CHECKPOINT_IDS: CheckpointId[] = [
+  "fri_after_hours",
+  "sun_pre_futures",
+  "mon_pre_market",
+  "mon_pre_open",
+];
+export const PRIMARY_CHECKPOINT: CheckpointId = "sun_pre_futures";
+export const CHECKPOINT_LABELS: Record<CheckpointId, string> = {
+  fri_after_hours: "Fri 20:00 ET (after-hours over)",
+  sun_pre_futures: "Sun 18:00 ET (before futures reopen)",
+  mon_pre_market: "Mon 04:00 ET (before pre-market)",
+  mon_pre_open: "Mon 09:30 ET (open; pre-market known)",
+};
+
+export function checkpointUtcMs(w: WeekendWindow, id: CheckpointId): number {
+  switch (id) {
+    case "fri_after_hours":
+      return w.closeUtcMs + 4 * 3600 * 1000;
+    case "sun_pre_futures":
+      return etDateTimeToUtcMs(addCalendarDays(w.openDateEt, -1), 18, 0);
+    case "mon_pre_market":
+      return etDateTimeToUtcMs(w.openDateEt, 4, 0);
+    case "mon_pre_open":
+    default:
+      return w.openUtcMs;
+  }
+}
 export const MIN_SAMPLE_SIZE_FOR_RANKING = 4;
 export const LOW_LIQUIDITY_USD_THRESHOLD = 200_000;
 export const LOW_WEEKEND_VOLUME_USD_THRESHOLD = 10_000;
 
 export interface WeekendGapObservation {
+  checkpoint: CheckpointId;
+  checkpointUtcMs: number;
   symbol: string;
   underlying: string;
   issuer: string;
@@ -69,6 +112,7 @@ export interface ComputeWeekendOptions {
   issuer: string;
   poolLiquidityUsd: number | null;
   preOpenHours?: number;
+  checkpoint?: CheckpointId;
 }
 
 function findCloseCandle(candles: OhlcvCandle[], closeUtcMs: number): OhlcvCandle | null {
@@ -136,6 +180,7 @@ export function evaluateWeekendWindows(
   opts: ComputeWeekendOptions
 ): WeekendGapObservation[] {
   const preOpenHours = opts.preOpenHours ?? DEFAULT_PREOPEN_HOURS;
+  const checkpoint: CheckpointId = opts.checkpoint ?? "mon_pre_open";
   const stockByDate = new Map(stockBars.map((b) => [b.dateEt, b]));
   const sortedCandles = [...tokenCandles].sort((a, b) => a.timestampSec - b.timestampSec);
   const results: WeekendGapObservation[] = [];
@@ -146,7 +191,8 @@ export function evaluateWeekendWindows(
     if (!friStock || !monStock) continue;
 
     const closeSec = Math.floor(w.closeUtcMs / 1000);
-    const openSec = Math.floor(w.openUtcMs / 1000);
+    const cutoffUtcMs = Math.min(checkpointUtcMs(w, checkpoint), w.openUtcMs);
+    const openSec = Math.floor(cutoffUtcMs / 1000);
 
     const weekendCandles = sortedCandles.filter(
       (c) => c.timestampSec >= closeSec && c.timestampSec + 3600 <= openSec
@@ -157,7 +203,7 @@ export function evaluateWeekendWindows(
     const preOpenStats = computeVwapOverPreOpenWindow(
       weekendCandles,
       w.closeUtcMs,
-      w.openUtcMs,
+      cutoffUtcMs,
       preOpenHours
     );
 
@@ -166,6 +212,8 @@ export function evaluateWeekendWindows(
 
     if (!friTokenCandle || preOpenStats.vwap === null || preOpenStats.lastPrice === null) {
       results.push({
+        checkpoint,
+        checkpointUtcMs: cutoffUtcMs,
         symbol: opts.symbol,
         underlying: opts.underlying,
         issuer: opts.issuer,
@@ -225,6 +273,8 @@ export function evaluateWeekendWindows(
       preOpenStats.candleCount === 0;
 
     results.push({
+      checkpoint,
+      checkpointUtcMs: cutoffUtcMs,
       symbol: opts.symbol,
       underlying: opts.underlying,
       issuer: opts.issuer,
@@ -348,4 +398,113 @@ export function summarizeTokenAccuracy(
     latestLiquidityUsd: meta.latestLiquidityUsd,
     lowLiquidityRate: lowLiqCount / n,
   };
+}
+
+export interface WilsonInterval {
+  low: number;
+  high: number;
+}
+
+/**
+ * Wilson score 95% confidence interval (z = 1.96) for a binomial proportion.
+ */
+export function wilsonInterval(hits: number, total: number, z = 1.96): WilsonInterval {
+  if (total <= 0) return { low: 0, high: 0 };
+  const p = hits / total;
+  const z2 = z * z;
+  const denom = 1 + z2 / total;
+  const center = (p + z2 / (2 * total)) / denom;
+  const margin = (z * Math.sqrt((p * (1 - p) + z2 / (4 * total)) / total)) / denom;
+  return {
+    low: Math.max(0, center - margin),
+    high: Math.min(1, center + margin),
+  };
+}
+
+export interface CheckpointSummary {
+  checkpoint: CheckpointId;
+  label: string;
+  pairCount: number;
+  hits: number;
+  hitRate: number | null;
+  wilson95: WilsonInterval | null;
+  distinctWeekends: number;
+  clusteredHits: number;
+  clusteredHitRate: number | null;
+  avgMissPct: number | null;
+  noChangeGuessMissPct: number | null;
+}
+
+export function summarizeCheckpoint(
+  observations: WeekendGapObservation[],
+  checkpoint: CheckpointId,
+  tierFilter: { issuers?: string[] } = { issuers: ["xStocks"] }
+): CheckpointSummary {
+  const rows = observations.filter(
+    (o) =>
+      o.checkpoint === checkpoint &&
+      o.dataStatus === "complete" &&
+      o.preOpenVolumeUsd > 0 &&
+      (!tierFilter.issuers || tierFilter.issuers.includes(o.issuer))
+  );
+
+  const pairCount = rows.length;
+  if (pairCount === 0) {
+    return {
+      checkpoint,
+      label: CHECKPOINT_LABELS[checkpoint],
+      pairCount: 0,
+      hits: 0,
+      hitRate: null,
+      wilson95: null,
+      distinctWeekends: 0,
+      clusteredHits: 0,
+      clusteredHitRate: null,
+      avgMissPct: null,
+      noChangeGuessMissPct: null,
+    };
+  }
+
+  const hits = rows.filter((o) => o.directionHit).length;
+  const hitRate = hits / pairCount;
+  const wilson95 = wilsonInterval(hits, pairCount);
+  const avgMissPct = rows.reduce((a, o) => a + o.absErrorPct, 0) / pairCount;
+  const noChangeGuessMissPct =
+    rows.reduce((a, o) => a + o.zeroBaselineAbsErrorPct, 0) / pairCount;
+
+  // Cluster by shared weekend window so correlated stocks are counted once per weekend
+  const byWeekend = new Map<string, WeekendGapObservation[]>();
+  for (const r of rows) {
+    const arr = byWeekend.get(r.windowId) ?? [];
+    arr.push(r);
+    byWeekend.set(r.windowId, arr);
+  }
+  const distinctWeekends = byWeekend.size;
+  let clusteredHits = 0;
+  for (const group of byWeekend.values()) {
+    const groupHits = group.filter((g) => g.directionHit).length;
+    // Weekend-level equal-weighted hit share averaged across distinct weekends
+    clusteredHits += groupHits / group.length;
+  }
+
+  return {
+    checkpoint,
+    label: CHECKPOINT_LABELS[checkpoint],
+    pairCount,
+    hits,
+    hitRate,
+    wilson95,
+    distinctWeekends,
+    clusteredHits,
+    clusteredHitRate: distinctWeekends > 0 ? clusteredHits / distinctWeekends : null,
+    avgMissPct,
+    noChangeGuessMissPct,
+  };
+}
+
+export function summarizeAllCheckpoints(
+  observations: WeekendGapObservation[],
+  tierFilter: { issuers?: string[] } = { issuers: ["xStocks"] }
+): CheckpointSummary[] {
+  return CHECKPOINT_IDS.map((cp) => summarizeCheckpoint(observations, cp, tierFilter));
 }

@@ -3,26 +3,27 @@ import type { StoredMondayNote } from "../storage/tapeStore.js";
 import { escHtml, fmtPct, fmtUsd, renderPageShell } from "./layout.js";
 
 function renderMarkdownParagraphs(markdown: string): string {
+  const inlineBold = (s: string) => escHtml(s).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   return markdown
     .split(/\n{2,}/)
     .map((block) => {
-      const trimmed = block.trim();
-      if (trimmed.startsWith("### ")) {
-        return `<h3>${escHtml(trimmed.slice(4))}</h3>`;
+      const lines = block.trim().split("\n");
+      if (lines[0].startsWith("### ")) {
+        const heading = `<h3 style="margin-top:14px;">${escHtml(lines[0].slice(4))}</h3>`;
+        const rest = lines.slice(1).filter((l) => l.startsWith("- "));
+        if (rest.length > 0) {
+          return `${heading}<ul style="margin:6px 0 0;padding-left:20px;">${rest
+            .map((l) => `<li>${inlineBold(l.slice(2))}</li>`)
+            .join("")}</ul>`;
+        }
+        return heading;
       }
-      if (trimmed.startsWith("- ")) {
-        const items = trimmed
-          .split("\n")
-          .filter((l) => l.startsWith("- "))
-          .map((l) => {
-            const safe = escHtml(l.slice(2)).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-            return `<li>${safe}</li>`;
-          })
-          .join("");
-        return `<ul>${items}</ul>`;
+      if (lines.every((l) => l.startsWith("- "))) {
+        return `<ul style="margin:6px 0 0;padding-left:20px;">${lines
+          .map((l) => `<li>${inlineBold(l.slice(2))}</li>`)
+          .join("")}</ul>`;
       }
-      const safe = escHtml(trimmed).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-      return `<p>${safe}</p>`;
+      return `<p>${inlineBold(block.trim())}</p>`;
     })
     .join("");
 }
@@ -40,11 +41,11 @@ export function renderNotesArchivePage(input: {
           <div>
             <a href="/notes/${encodeURIComponent(n.windowId)}" style="font-size:1.1rem;font-weight:750;">${escHtml(n.title)}</a>
             <div class="metric-sub">
-              Hit Rate: <strong>${fmtPct(m.hitRate, 1, false)}</strong> (${m.hits}/${m.tokenCount}) · Model MAE: <strong>${fmtPct(m.modelMaePct, 2, false)}</strong> vs 0% Baseline: ${fmtPct(m.zeroBaselineMaePct, 2, false)} · ${beat ? '<span class="pos">Beat baseline</span>' : '<span class="neg">Trailed baseline</span>'}
+              Mon 04:00 ET Direction Right: <strong>${fmtPct(m.hitRate, 1, false)}</strong> (${m.hits}/${m.tokenCount}) · Avg Miss: <strong>${fmtPct(m.modelMaePct, 2, false)}</strong> vs "No Change" Guess: ${fmtPct(m.zeroBaselineMaePct, 2, false)} · ${beat ? '<span class="pos">Beat "no change"</span>' : '<span class="neg">Trailed "no change"</span>'}
             </div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;">
-            <a href="/notes/${encodeURIComponent(n.windowId)}/card.svg" class="nav-link" target="_blank" rel="noopener">Share Card SVG</a>
+            <a href="/notes/${encodeURIComponent(n.windowId)}/card.png" class="nav-link" target="_blank" rel="noopener">Share Card PNG</a>
             <a href="/notes/${encodeURIComponent(n.windowId)}" class="btn">Read Note</a>
           </div>
         </div>
@@ -52,60 +53,28 @@ export function renderNotesArchivePage(input: {
     })
     .join("");
 
-  const existingIds = new Set(input.notes.map((n) => n.windowId));
-  const pendingWindows = input.availableWindowIds.filter((id) => !existingIds.has(id)).slice(0, 8);
-
-  const pendingHtml =
-    pendingWindows.length > 0
-      ? `<div class="card" style="margin-top:20px;">
-          <h3>Generate Notes for Historical Weekends</h3>
-          <p class="metric-sub">Any completed weekend in D1 can be rendered into a grounded Monday Note and 1200x630 share card.</p>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
-            ${pendingWindows
-              .map(
-                (id) =>
-                  `<button type="button" class="btn" onclick="generateNote('${escHtml(id)}')">Generate ${escHtml(id)}</button>`
-              )
-              .join("")}
-          </div>
-          <div id="note-gen-status" class="metric-sub" style="margin-top:10px;"></div>
-        </div>`
-      : "";
+  const emptyNoteHtml =
+    input.availableWindowIds.length > 0
+      ? `<div class="banner banner-warn"><div>No Monday Notes published yet (${input.availableWindowIds.length} weekend window(s) awaiting scheduled Monday post-open note job).</div></div>`
+      : `<div class="banner banner-warn"><div>No Monday Notes published yet. Notes generate automatically after each Monday open cron sync.</div></div>`;
 
   const bodyHtml = `
-    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
-      <div>
-        <h1>Monday Morning Notes Archive</h1>
-        <p class="lead">Automated post-open debriefs summarizing Solana weekend accuracy, zero-gap baseline edge, and X-thread drafts.</p>
-      </div>
-      <button type="button" class="btn" onclick="generateNote('')">Generate Latest Monday Note</button>
+    <div>
+      <h1>Monday Morning Notes Archive</h1>
+      <p class="lead">Automated post-open debriefs leading with when Solana priced Monday's move across all four weekend checkpoints, plus PNG share cards for X.</p>
     </div>
-    <div id="note-gen-top-status" class="metric-sub" style="margin-bottom:14px;"></div>
 
-    ${noteCards || '<div class="banner banner-warn"><div>No Monday Notes generated yet. Click <strong>Generate Latest Monday Note</strong> after running backfill.</div></div>'}
-    ${pendingHtml}
-
-    <script>
-      async function generateNote(windowId) {
-        const st = document.getElementById("note-gen-status") || document.getElementById("note-gen-top-status");
-        if (st) st.textContent = "Generating grounded Monday Note...";
-        try {
-          const url = windowId ? "/api/notes/generate?window=" + encodeURIComponent(windowId) : "/api/notes/generate";
-          const res = await fetch(url, { method: "POST" });
-          const json = await res.json();
-          if (!res.ok || !json.ok) throw new Error(json.error || "Generation failed");
-          window.location.href = "/notes/" + encodeURIComponent(json.note.windowId);
-        } catch (err) {
-          if (st) st.textContent = "Error: " + (err && err.message ? err.message : String(err));
-        }
-      }
-    </script>
+    ${noteCards || emptyNoteHtml}
   `;
 
   return renderPageShell({
     title: "Monday Notes",
     activeNav: "notes",
     bodyHtml,
+    ogImageUrl:
+      input.notes.length > 0
+        ? `/notes/${encodeURIComponent(input.notes[0].windowId)}/card.png`
+        : null,
   });
 }
 
@@ -128,36 +97,39 @@ export function renderSingleNotePage(note: StoredMondayNote): string {
         <td class="num ${t.actualGapPct >= 0 ? "pos" : "neg"}">${fmtPct(t.actualGapPct)}</td>
         <td class="num">${fmtPct(t.absErrorPct, 2, false)}</td>
         <td class="num">${fmtUsd(t.weekendVolumeUsd, true)}</td>
-        <td>${t.directionHit ? '<span class="pill pill-good">HIT</span>' : '<span class="pill pill-bad">MISS</span>'}</td>
+        <td>${t.directionHit ? '<span class="pill pill-good">RIGHT</span>' : '<span class="pill pill-bad">MISS</span>'}</td>
       </tr>`
     )
     .join("");
+
+  const pngUrl = `/notes/${encodeURIComponent(note.windowId)}/card.png`;
+  const svgUrl = `/notes/${encodeURIComponent(note.windowId)}/card.svg`;
 
   const bodyHtml = `
     <div style="margin-bottom:10px;"><a href="/notes">&lt;- All Monday Notes</a></div>
     <h1>${escHtml(note.title)}</h1>
     <p class="lead">
-      Generated: <span class="mono">${escHtml(note.createdAt.slice(0, 19))}Z</span> · Mode: <strong>${note.llmGrounded ? "OpenRouter Verified" : "Deterministic Grounded"}</strong> · Duration: ${m.durationHours}h
+      Published: <span class="mono">${escHtml(note.createdAt.slice(0, 19))}Z</span> · Deterministic Data Report · Window Duration: ${m.durationHours}h
     </p>
 
     <div class="grid-cards">
       <div class="card">
-        <div class="metric-label">Direction Hit Rate</div>
+        <div class="metric-label">Mon 04:00 ET Direction Right</div>
         <div class="metric-val">${fmtPct(m.hitRate, 1, false)}</div>
         <div class="metric-sub">${m.hits} of ${m.tokenCount} tokens</div>
       </div>
       <div class="card">
-        <div class="metric-label">Model MAE</div>
+        <div class="metric-label">Solana Average Miss</div>
         <div class="metric-val">${fmtPct(m.modelMaePct, 2, false)}</div>
-        <div class="metric-sub">vs 0% baseline: ${fmtPct(m.zeroBaselineMaePct, 2, false)}</div>
+        <div class="metric-sub">"No change" guess: ${fmtPct(m.zeroBaselineMaePct, 2, false)}</div>
       </div>
       <div class="card">
-        <div class="metric-label">Closest Call</div>
+        <div class="metric-label">Closest Read</div>
         <div class="metric-val">${escHtml(m.closestCall.symbol)}</div>
-        <div class="metric-sub">Abs error ${fmtPct(m.closestCall.absErrorPct, 2, false)}</div>
+        <div class="metric-sub">Miss ${fmtPct(m.closestCall.absErrorPct, 2, false)}</div>
       </div>
       <div class="card">
-        <div class="metric-label">Total Wkd Volume</div>
+        <div class="metric-label">Total Weekend Volume</div>
         <div class="metric-val">${fmtUsd(m.totalWeekendVolumeUsd, true)}</div>
         <div class="metric-sub">Data by CoinGecko API</div>
       </div>
@@ -167,11 +139,11 @@ export function renderSingleNotePage(note: StoredMondayNote): string {
       ${renderMarkdownParagraphs(note.markdownBody)}
     </div>
 
-    <h2>Branded Share Card (1200x630 SVG)</h2>
+    <h2>Branded Share Card (1200x630 PNG for X)</h2>
     <div class="chart-box">
-      <img src="/notes/${encodeURIComponent(note.windowId)}/card.svg" alt="${escHtml(note.title)} share card" style="width:100%;height:auto;border-radius:8px;border:1px solid var(--border);display:block;" />
+      <img src="${escHtml(pngUrl)}" alt="${escHtml(note.title)} share card" width="1200" height="630" style="width:100%;height:auto;border-radius:8px;border:1px solid var(--border);display:block;" />
       <div class="chart-caption">
-        <a href="/notes/${encodeURIComponent(note.windowId)}/card.svg" download="weekend-tape-${escHtml(note.windowId)}.svg">Download 1200x630 Share Card SVG</a>
+        <span><a href="${escHtml(pngUrl)}" download="weekend-tape-${escHtml(note.windowId)}.png">Download 1200x630 PNG</a> · <a href="${escHtml(svgUrl)}" target="_blank" rel="noopener">View Source SVG</a></span>
         <span>Data by CoinGecko API</span>
       </div>
     </div>
@@ -179,17 +151,17 @@ export function renderSingleNotePage(note: StoredMondayNote): string {
     <h2>X / Twitter Thread Draft</h2>
     ${threadHtml}
 
-    <h2>Per-Token Breakdown</h2>
+    <h2>Per-Token Breakdown (Mon 04:00 ET Read)</h2>
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
             <th>Token</th>
-            <th class="num">Implied Gap</th>
-            <th class="num">Actual Gap</th>
-            <th class="num">Abs Error</th>
+            <th class="num">Solana Read</th>
+            <th class="num">Wall St Open</th>
+            <th class="num">Average Miss</th>
             <th class="num">Weekend Vol</th>
-            <th>Result</th>
+            <th>Direction</th>
           </tr>
         </thead>
         <tbody>
@@ -203,5 +175,6 @@ export function renderSingleNotePage(note: StoredMondayNote): string {
     title: note.title,
     activeNav: "notes",
     bodyHtml,
+    ogImageUrl: pngUrl,
   });
 }

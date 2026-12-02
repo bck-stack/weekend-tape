@@ -13,18 +13,46 @@ function loadFixtureBody(name: string): unknown {
   return (JSON.parse(raw) as { body: unknown }).body;
 }
 
-describe("Weekend Tape HTML dashboard & routes", () => {
-  it("renders helpful empty state on / before backfill", async () => {
+describe("Weekend Tape HTML dashboard, plain language & admin routes", () => {
+  it("renders helpful empty state on / before backfill without public sync buttons", async () => {
     const emptyStore = new MemoryTapeStore();
     const res = await handleRequest(new Request("http://localhost/"), {}, emptyStore);
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain("No weekend gap observations stored yet");
-    expect(html).toContain("Run Initial Backfill");
+    expect(html).toContain("Waiting for data");
+    expect(html).not.toContain("Run Initial Backfill");
+    expect(html).not.toContain("Sync History");
     expect(html).toContain("Data by CoinGecko API");
   });
 
-  it("renders populated leaderboard, live view, and TSLAx detail page with charts and issuer comparison", async () => {
+  it("requires x-admin-token on /api/sync and /api/notes/generate", async () => {
+    const store = new MemoryTapeStore();
+    const noHeader = await handleRequest(
+      new Request("http://localhost/api/sync?full=1", { method: "POST" }),
+      { ADMIN_TOKEN: "secret-admin" },
+      store
+    );
+    expect(noHeader.status).toBe(401);
+
+    const badHeader = await handleRequest(
+      new Request("http://localhost/api/sync", {
+        method: "POST",
+        headers: { "x-admin-token": "wrong-token" },
+      }),
+      { ADMIN_TOKEN: "secret-admin" },
+      store
+    );
+    expect(badHeader.status).toBe(401);
+
+    const noTokenNote = await handleRequest(
+      new Request("http://localhost/api/notes/generate", { method: "POST" }),
+      { ADMIN_TOKEN: "secret-admin" },
+      store
+    );
+    expect(noTokenNote.status).toBe(401);
+  });
+
+  it("uses plain language (no MAE/Pearson/Edge on /), shows ladder hero, checkpoint tabs, and liquidity impacts", async () => {
     const tslaxSpec = getTokenBySymbol("TSLAx")!;
     const store = new MemoryTapeStore();
     await syncUniverseHistory({
@@ -56,27 +84,41 @@ describe("Weekend Tape HTML dashboard & routes", () => {
     const dashRes = await handleRequest(new Request("http://localhost/"), {}, store);
     expect(dashRes.status).toBe(200);
     const dashHtml = await dashRes.text();
-    expect(dashHtml).toContain("Accuracy Leaderboard");
-    expect(dashHtml).toContain("0%-Gap MAE");
+    expect(dashHtml).toContain("When Did Solana Know?");
+    expect(dashHtml).toContain("Weekends are shared across stocks");
+    expect(dashHtml).toContain("Accuracy Leaderboard by Token (Mon 04:00 ET)");
     expect(dashHtml).toContain("TSLAx");
     expect(dashHtml).toContain("TSLAon");
     expect(dashHtml).toContain("Data by CoinGecko API");
-    expect(dashHtml).toContain("<svg");
+    expect(dashHtml).toContain('property="og:image"');
+
+    // Plain language check: no visible MAE, Pearson, Edge strings or "Benchmark" heading on /
+    const visibleBody = dashHtml.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style[\s\S]*?<\/style>/g, "");
+    expect(visibleBody).not.toMatch(/\bMAE\b/);
+    expect(visibleBody).not.toMatch(/\bPearson\b/i);
+    expect(visibleBody).not.toMatch(/\bEdge\b/);
+    expect(visibleBody).not.toMatch(/<h[1-6][^>]*>[^<]*Benchmark\s*<\/h[1-6]>/i);
 
     const liveRes = await handleRequest(new Request("http://localhost/live"), {}, store);
     expect(liveRes.status).toBe(200);
     const liveHtml = await liveRes.text();
     expect(liveHtml).toContain("Live Weekend Tape");
     expect(liveHtml).toContain("Low Liquidity Warning");
+    expect(liveHtml).toContain("Next weekend window opens Fri 16:00 ET");
 
     const stockRes = await handleRequest(new Request("http://localhost/stocks/TSLAx"), {}, store);
     expect(stockRes.status).toBe(200);
     const stockHtml = await stockRes.text();
-    expect(stockHtml).toContain("TSLAx");
-    expect(stockHtml).toContain("TSLAon");
-    expect(stockHtml).toContain("2026-11-27");
-    expect(stockHtml).toContain("13:00 ET Close");
-    expect(stockHtml).toContain("Data by CoinGecko API");
+    expect(stockHtml).toContain("Weekend Liquidity &amp; Order Impact");
+    expect(stockHtml).toContain("$1.0K Order");
+    expect(stockHtml).toContain("$10.0K Order");
+    expect(stockHtml).toContain("Thin weekend pools move more on small orders");
+    expect(stockHtml).toContain("Fri 20:00");
+    expect(stockHtml).toContain("Sun 18:00");
+    expect(stockHtml).toContain("Mon 04:00");
+    expect(stockHtml).toContain("Mon 09:30");
+    expect(stockHtml).toContain("Statistical Detail");
+    expect(stockHtml).toContain("Pearson r");
 
     const missingRes = await handleRequest(new Request("http://localhost/stocks/NONEXISTENT"), {}, store);
     expect(missingRes.status).toBe(404);

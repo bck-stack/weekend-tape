@@ -50,6 +50,8 @@ describe("backfill pipeline and incremental sync", () => {
     expect(firstRun.gapsComputed).toBeGreaterThanOrEqual(5);
 
     const gapsAfterFirst = await store.listWeekendGaps({ symbol: "TSLAx" });
+    const checkpointsSeen = new Set(gapsAfterFirst.map((g) => g.checkpoint));
+    expect(checkpointsSeen.size).toBe(4);
     const candlesAfterFirst = await store.getTokenOhlcv("TSLAx");
 
     // Incremental second run must not duplicate candles or gaps

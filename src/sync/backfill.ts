@@ -8,6 +8,7 @@ import {
 } from "../market/calendar.js";
 import type { EquityDailyBar, YahooFinanceClient } from "../market/yahoo.js";
 import {
+  CHECKPOINT_IDS,
   DEFAULT_PREOPEN_HOURS,
   evaluateWeekendWindows,
   LOW_LIQUIDITY_USD_THRESHOLD,
@@ -55,6 +56,8 @@ export interface LiveTapeSnapshot {
   window: WeekendWindow;
   nowUtcIso: string;
   rows: LiveTokenTapeRow[];
+  lastCompletedWindowId: string | null;
+  lastCompletedObservations: WeekendGapObservation[];
 }
 
 export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<SyncRunRecord> {
@@ -156,15 +159,18 @@ export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<Sy
     const stockBars = equityByUnderlying.get(spec.underlying) ?? [];
     const allCandles = await opts.store.getTokenOhlcv(spec.symbol);
     if (stockBars.length > 0 && allCandles.length > 0) {
-      const computed = evaluateWeekendWindows(windows, stockBars, allCandles, {
-        symbol: spec.symbol,
-        underlying: spec.underlying,
-        issuer: spec.issuer,
-        poolLiquidityUsd: liquidityUsd,
-        preOpenHours,
-      });
-      await opts.store.upsertWeekendGaps(computed);
-      gapsComputed += computed.length;
+      for (const checkpoint of CHECKPOINT_IDS) {
+        const computed = evaluateWeekendWindows(windows, stockBars, allCandles, {
+          symbol: spec.symbol,
+          underlying: spec.underlying,
+          issuer: spec.issuer,
+          poolLiquidityUsd: liquidityUsd,
+          preOpenHours,
+          checkpoint,
+        });
+        await opts.store.upsertWeekendGaps(computed);
+        gapsComputed += computed.length;
+      }
     }
   }
 
@@ -196,15 +202,18 @@ export async function recomputeGapsFromStore(
 
     const windows = buildWeekendWindows(stockBars[0].dateEt, stockBars[stockBars.length - 1].dateEt);
     const liq = tokenRecords.get(spec.symbol)?.liquidityUsd ?? spec.observedLiquidityUsd;
-    const rows = evaluateWeekendWindows(windows, stockBars, candles, {
-      symbol: spec.symbol,
-      underlying: spec.underlying,
-      issuer: spec.issuer,
-      poolLiquidityUsd: liq,
-      preOpenHours,
-    });
-    await store.upsertWeekendGaps(rows);
-    allComputed.push(...rows);
+    for (const checkpoint of CHECKPOINT_IDS) {
+      const rows = evaluateWeekendWindows(windows, stockBars, candles, {
+        symbol: spec.symbol,
+        underlying: spec.underlying,
+        issuer: spec.issuer,
+        poolLiquidityUsd: liq,
+        preOpenHours,
+        checkpoint,
+      });
+      await store.upsertWeekendGaps(rows);
+      allComputed.push(...rows);
+    }
   }
   return allComputed;
 }
@@ -255,7 +264,8 @@ export async function buildLiveTapeSnapshot(
 
     const weekendVolumeUsd = liveWindowCandles.reduce((acc, c) => acc + c.volumeUsd, 0);
     const lowLiquidityWarning =
-      (liquidityUsd !== null && liquidityUsd < LOW_LIQUIDITY_USD_THRESHOLD) ||
+      liquidityUsd === null ||
+      liquidityUsd < LOW_LIQUIDITY_USD_THRESHOLD ||
       (status === "weekend_live" && weekendVolumeUsd < LOW_WEEKEND_VOLUME_USD_THRESHOLD);
 
     rows.push({
@@ -280,10 +290,19 @@ export async function buildLiveTapeSnapshot(
     });
   }
 
+  const completed = await store.listWeekendGaps({ status: "complete" });
+  const latestPrimary = completed.find((g) => g.issuer === "xStocks") ?? completed[0] ?? null;
+  const lastCompletedWindowId = latestPrimary ? latestPrimary.windowId : null;
+  const lastCompletedObservations = lastCompletedWindowId
+    ? completed.filter((g) => g.windowId === lastCompletedWindowId)
+    : [];
+
   return {
     mode: status,
     window: currentWindow,
     nowUtcIso: new Date(nowMs).toISOString(),
     rows,
+    lastCompletedWindowId,
+    lastCompletedObservations,
   };
 }
