@@ -22,8 +22,8 @@
   ```
   Expected output summary:
   ```text
-   Test Files  12 passed (12)
-        Tests  111 passed (111)
+   Test Files  13 passed (13)
+        Tests  114 passed (114)
   ```
 - **Run live with your CoinGecko Analyst / Public key:**
   ```bash

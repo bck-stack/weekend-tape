@@ -22,7 +22,7 @@ import { getTokenBySymbol, getTokensForUnderlying, TOKEN_UNIVERSE } from "./univ
 import { renderDashboardPage, renderLiveTapePage } from "./web/dashboard.js";
 import { renderEmbedCardHtml, renderEmbedScriptJs } from "./web/embed.js";
 import { renderEventsStudyPage } from "./web/eventsPage.js";
-import { renderPageShell } from "./web/layout.js";
+import { FAVICON_SVG, renderNotFoundPage, renderPageShell } from "./web/layout.js";
 import { renderNotesArchivePage, renderSingleNotePage } from "./web/notesPage.js";
 import { renderOvernightPage } from "./web/overnightPage.js";
 import { renderStockDetailPage } from "./web/stockPage.js";
@@ -237,7 +237,7 @@ export async function handleRequest(
     const sym = decodeURIComponent(url.pathname.slice("/stocks/".length));
     const spec = getTokenBySymbol(sym);
     if (!spec) {
-      return new Response("Stock token not found", { status: 404 });
+      return notFound("Unknown stock token", `No tracked tokenized stock is called "${sym.slice(0, 40)}". The leaderboard lists every token Weekend Tape follows.`);
     }
     const cp = parseCheckpointParam(url.searchParams.get("checkpoint"));
     const { summaries, allGaps } = await loadLeaderboardData(store, cp);
@@ -341,7 +341,7 @@ export async function handleRequest(
         note = await generateAndStoreMondayNote({ store, windowId: id });
       } catch (caught) {
         captureError(caught, "index.ts:334", "warning");
-        return new Response("Monday note not found", { status: 404 });
+        return notFound("Monday note not found", "There is no completed weekend window with that ID. The notes archive lists every published note.");
       }
     }
     return new Response(renderSingleNotePage(note), {
@@ -433,7 +433,25 @@ export async function handleRequest(
     );
   }
 
-  return new Response("Not found", { status: 404 });
+  if (request.method === "GET" && url.pathname === "/favicon.ico") {
+    return new Response(FAVICON_SVG, {
+      status: 200,
+      headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" },
+    });
+  }
+
+  if (request.method === "GET" && url.pathname === "/robots.txt") {
+    return new Response("User-agent: *\nAllow: /\n", { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+
+  return notFound("Page not found", "This page does not exist.", { unmatched: true });
+}
+
+/** HTML 404. `unmatched` marks paths no route knows, so error reporting groups them into one issue. */
+function notFound(title: string, message: string, opts: { unmatched?: boolean } = {}): Response {
+  const headers: Record<string, string> = { "content-type": "text/html; charset=utf-8" };
+  if (opts.unmatched) headers["X-Route"] = "unmatched";
+  return new Response(renderNotFoundPage(title, message), { status: 404, headers });
 }
 
 export default Sentry.withSentry((env: Env) => sentryOptions(env, "weekend-tape@0.1.0"), {

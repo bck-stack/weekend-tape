@@ -56,6 +56,18 @@ export function formatWindowId(id: string | null | undefined): string {
   return `${formatHumanDay(parts[0])} – ${formatHumanDay(parts[1])}`;
 }
 
+/** Inline icon so browsers do not request /favicon.ico on every page. */
+export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0f5c4d"/><path d="M6 22l6-7 5 4 9-10" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+/** HTML body for a 404, in the site's own page shell. */
+export function renderNotFoundPage(title: string, message: string): string {
+  return renderPageShell({
+    title,
+    activeNav: "home",
+    bodyHtml: `<section class="card" style="margin-top:8px;"><h1 style="margin-top:0;">${escHtml(title)}</h1><p>${escHtml(message)}</p><p><a href="/">Back to the leaderboard</a> · <a href="/notes">Monday notes</a></p></section>`,
+  });
+}
+
 export function renderPageShell(options: {
   title: string;
   activeNav: "home" | "overnight" | "events" | "live" | "notes" | "methodology";
@@ -92,6 +104,7 @@ export function renderPageShell(options: {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${escHtml(options.title)} — Weekend Tape</title>${metaTags}
+  <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(FAVICON_SVG)}" />
   <style>
     :root {
       --bg: #f6f4ef;
