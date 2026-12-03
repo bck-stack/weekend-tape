@@ -32,15 +32,27 @@ flowchart LR
 | [`src/notes/mondayNote.ts`](../src/notes/mondayNote.ts) & [`cardPng.ts`](../src/notes/cardPng.ts) | Deterministic Monday Note builder, X thread draft, 1200x630 SVG & `@resvg/resvg-wasm` PNG card renderer |
 | [`src/web/`](../src/web/dashboard.ts) | Server-rendered HTML pages (`/`, `/live`, `/stocks/:symbol`, `/notes`, `/methodology`) with Open Graph image tags |
 
-## Staying inside the Workers CPU budget
+## Production hosting
 
-The Worker runs on the Cloudflare Free plan, so every request has a small CPU allowance. Three rules keep it there (measured with `wrangler tail` on the live Worker):
+The code is a Cloudflare Worker and runs unchanged under `wrangler dev` (local D1) for anyone reproducing the study. The public site at [weekend-tape.vercel.app](https://weekend-tape.vercel.app) runs the same handler on Vercel:
+
+- [`vercel/entry.ts`](../vercel/entry.ts) turns Vercel's Node.js request into the Worker's `fetch(Request)` call and back, streaming the response.
+- [`vercel/d1.ts`](../vercel/d1.ts) gives the code the D1 calls it uses (`prepare().bind().all/first/run`, `batch`) on top of a Turso (libSQL, SQLite-compatible) database, so every query and migration is the same SQL.
+- [`vercel/build.mjs`](../vercel/build.mjs) bundles it with esbuild into Vercel's Build Output format; [`vercel/migrate.mjs`](../vercel/migrate.mjs) applies `migrations/*.sql` to Turso once each.
+- The 15-minute refresh is `GET /api/cron/sync` with `Authorization: Bearer $CRON_SECRET`. Vercel's Hobby plan allows one cron a day, so Vercel calls it daily at 12:00 UTC as a fallback and an external timer on an always-on Linux host calls it every 15 minutes.
+
+Measured load for a month: about 2,900 refreshes and a few thousand page views, roughly 0.3 million rows written and 13 million rows read on Turso (free tier: 10 million and 500 million).
+
+## Keeping requests cheap
+
+Each refresh and page view is kept small, which mattered on the Cloudflare Free plan (a few milliseconds of CPU per request) and keeps database writes low on any host. Four rules (measured with `wrangler tail` on the Worker):
 
 - **The 15-minute refresh re-scores only recent weekends.** A weekend's score never changes once its Friday close and Monday open are stored, so the cron re-evaluates the weekends that closed in the last 16 days (plus the live one) and reads candles from a day before the earliest of them. The full six-month rebuild (`POST /api/sync?full=1`) is a one-off backfill.
 - **The live table reads one week of candles, not six months.** It needs only the Friday close candle and the hours since.
-- **Expensive results are computed once and kept in D1** (`computed_cache`, migration `0002`): leaderboard summaries for 30 minutes, the live table for 5 minutes, the overnight study for 3 hours, and each Monday card PNG until the note is rewritten. If the cache cannot be read, the page computes the answer directly.
+- **Unchanged rows are not rewritten.** Every upsert ends with a `WHERE ... IS NOT excluded...` guard, so re-sending the same candles, daily bars or weekend scores writes nothing; only new candles and changed scores count as writes.
+- **Expensive results are computed once and kept in the database** (`computed_cache`, migration `0002`): leaderboard summaries for 30 minutes, the live table for 5 minutes, the overnight study for 3 hours, and each Monday card PNG until the note is rewritten. If the cache cannot be read, the page computes the answer directly.
 
-Measured on the live Worker: cached pages use 6–15 ms of CPU; the first card render about 330 ms, later requests for the same card about 6 ms.
+Measured on the Worker: cached pages use 6–15 ms of CPU; the first card render about 330 ms, later requests for the same card about 6 ms.
 
 ## HTTP Routes
 

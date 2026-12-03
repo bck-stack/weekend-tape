@@ -7,7 +7,7 @@
 - Solana's tokenized US stocks (`TSLAx`, `NVDAx`, `SPYx`, and peers) trade continuously on Raydium while US exchanges are shut (`Fri 16:00 ET -> Mon 09:30 ET`).
 - Weekend Tape measures how accurately those Solana pools price Monday's opening equity gap across four session checkpoints (`Fri 20:00 ET`, `Sun 18:00 ET` before CME futures reopen, `Mon 04:00 ET` before US pre-market, and `Mon 09:30 ET`), stripping out Friday's closing basis and flagging thin pools.
 - Across `18` shared weekends (`11` tracked pools), Solana already pointed the right way `62.3%` before Sunday futures reopened and `77.0%` before US pre-market (`1.33%` avg miss vs `1.92%` for guessing zero gap). Snapshot of 3 Dec 2026; the live site re-scores after every weekend.
-- **Live link:** [weekend-tape.bck-stack.workers.dev](https://weekend-tape.bck-stack.workers.dev) (Cloudflare Worker + D1, refreshed from CoinGecko every 15 minutes).
+- **Live link:** [weekend-tape.vercel.app](https://weekend-tape.vercel.app) (refreshed from CoinGecko every 15 minutes; hosting notes in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#production-hosting)).
 - **Demo video:** pending final recording ([3-minute script](docs/DEMO.md)).
 
 ### Try it in 2 minutes
@@ -22,8 +22,8 @@
   ```
   Expected output summary:
   ```text
-   Test Files  15 passed (15)
-        Tests  119 passed (119)
+   Test Files  16 passed (16)
+        Tests  123 passed (123)
   ```
 - **Run live with your CoinGecko Analyst / Public key:**
   ```bash
@@ -96,7 +96,7 @@ curl -X POST "http://127.0.0.1:8787/api/sync?full=1" -H "x-admin-token: $ADMIN_T
 - **Universe size:** Covers the 9 liquid Raydium CLMM xStocks pools (`$310K`–`$2.54M` liquidity) plus 2 sparse Ondo Manifest pools (`NVDAon`, `TSLAon`) for contrast; illiquid meme tickers like `bTSLA` are excluded.
 - **Reserve-based slippage model:** Weekend `$1,000` / `$10,000` order impacts are estimated from CoinGecko `reserve_in_usd` (`L = reserve / 2`) rather than real-time Jupiter CLMM tick routing.
 - **Small event-study sample (`4` catalysts):** The `/events` reaction-speed study covers only `4` out-of-session 2026 catalysts (2 after-hours earnings, 2 pre-market BLS macro releases; intraday releases like FOMC are excluded) and is descriptive rather than statistically powered.
-- **Not investment advice & public URL pending:** Observational study only; production Cloudflare Workers deploy and custom domain are held until final release.
+- **Not investment advice:** Observational study only.
 
 ## Documentation
 
