@@ -10,9 +10,18 @@ export function escHtml(value: string | number | null | undefined): string {
 
 export function fmtPct(decimal: number | null | undefined, digits = 2, signed = true): string {
   if (decimal == null || !Number.isFinite(decimal)) return "N/A";
-  const pct = decimal * 100;
+  // Round first so tiny values print as 0.00%, never -0.00% or +0.00%.
+  const pct = Number((decimal * 100).toFixed(digits)) || 0;
   const sign = signed && pct > 0 ? "+" : "";
   return `${sign}${pct.toFixed(digits)}%`;
+}
+
+/** Difference between two percentages, in percentage points ("+0.59 pp"). */
+export function fmtPp(decimal: number | null | undefined, digits = 2, signed = true): string {
+  if (decimal == null || !Number.isFinite(decimal)) return "N/A";
+  const pts = Number((decimal * 100).toFixed(digits)) || 0;
+  const sign = signed && pts > 0 ? "+" : "";
+  return `${sign}${pts.toFixed(digits)} pp`;
 }
 
 export function fmtUsd(val: number | null | undefined, compact = false): string {
@@ -162,7 +171,8 @@ export function renderPageShell(options: {
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 12px 0;
+      padding-top: 12px;
+      padding-bottom: 12px;
     }
     .brand {
       display: flex;

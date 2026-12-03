@@ -9,7 +9,7 @@ import {
 } from "../metrics/engine.js";
 import { estimatePoolTradeImpact } from "../metrics/liquidity.js";
 import type { StockTokenSpec } from "../universe/tokens.js";
-import { escHtml, fmtNum, fmtPct, fmtUsd, renderPageShell } from "./layout.js";
+import { escHtml, fmtNum, fmtPct, fmtPp, fmtUsd, renderPageShell } from "./layout.js";
 
 const CP_SHORT: Record<CheckpointId, string> = {
   fri_after_hours: "Fri 20:00 ET (after-hours)",
@@ -147,7 +147,7 @@ export function renderStockDetailPage(input: {
       <td class="num">${fmtPct(cpSummary.directionHitRate, 1, false)}</td>
       <td class="num">${fmtPct(cpSummary.impliedMaePct, 2, false)}</td>
       <td class="num">${fmtPct(cpSummary.zeroBaselineMaePct, 2, false)}</td>
-      <td class="num ${savClass}">${fmtPct(cpSummary.maeEdgePct, 2, true)}</td>
+      <td class="num ${savClass}">${fmtPp(cpSummary.maeEdgePct, 2, true)}</td>
     </tr>`;
   }).join("");
 
@@ -276,7 +276,7 @@ export function renderStockDetailPage(input: {
       </div>
       <div class="card">
         <div class="metric-label">Better Than "No Change" By</div>
-        <div class="metric-val ${edgeClass}">${poolTrusted && basisPlausible ? fmtPct(summary.maeEdgePct, 2, true) : "—"}</div>
+        <div class="metric-val ${edgeClass}">${poolTrusted && basisPlausible ? fmtPp(summary.maeEdgePct, 2, true) : "—"}</div>
         <div class="metric-sub">Positive means closer than guessing 0%</div>
       </div>
       <div class="card">
@@ -296,7 +296,7 @@ export function renderStockDetailPage(input: {
             <th class="num">Direction Right</th>
             <th class="num">Solana Avg Miss</th>
             <th class="num">"No Change" Miss</th>
-            <th class="num">Better Than "No Change" By</th>
+            <th class="num">Better Than "No Change" By (pp)</th>
           </tr>
         </thead>
         <tbody>

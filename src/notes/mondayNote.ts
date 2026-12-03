@@ -7,7 +7,7 @@ import {
   type WeekendGapObservation,
 } from "../metrics/engine.js";
 import type { StoredMondayNote, TapeStore } from "../storage/tapeStore.js";
-import { escHtml, fmtPct, fmtUsd } from "../web/layout.js";
+import { escHtml, fmtPct, fmtPp, fmtUsd } from "../web/layout.js";
 
 export interface MondayNoteMetrics {
   windowId: string;
@@ -162,8 +162,8 @@ function buildDeterministicNoteBody(m: MondayNoteMetrics): {
   const title = `Weekend Tape Note — ${m.closeDateEt} -> ${m.openDateEt} Monday Open`;
   const beatStr =
     m.modelMaePct < m.zeroBaselineMaePct
-      ? `beat the "no change" guess by ${fmtPct(m.zeroBaselineMaePct - m.modelMaePct, 2, false)}`
-      : `missed by ${fmtPct(m.modelMaePct - m.zeroBaselineMaePct, 2, false)} more than guessing "no change"`;
+      ? `beat the "no change" guess by ${fmtPp(m.zeroBaselineMaePct - m.modelMaePct, 2, false)}`
+      : `missed by ${fmtPp(m.modelMaePct - m.zeroBaselineMaePct, 2, false)} more than guessing "no change"`;
 
   const ladderSentence = m.leadMoverLadder
     ? `By Sunday 18:00 ET (before equity futures reopened), Solana had ${m.leadMoverLadder.underlying} (${m.leadMoverLadder.symbol}) at ${fmtPct(

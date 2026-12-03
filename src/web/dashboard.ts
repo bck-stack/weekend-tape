@@ -10,7 +10,7 @@ import {
 import type { LiveTapeSnapshot, LiveTokenTapeRow } from "../sync/backfill.js";
 import type { SyncRunRecord } from "../storage/tapeStore.js";
 import type { StockTokenSpec } from "../universe/tokens.js";
-import { escHtml, fmtPct, fmtUsd, formatHumanUtc, renderPageShell, formatHumanDay, formatWindowId } from "./layout.js";
+import { escHtml, fmtPct, fmtPp, fmtUsd, formatHumanUtc, renderPageShell, formatHumanDay, formatWindowId } from "./layout.js";
 
 export interface DashboardRenderInput {
   activeCheckpoint: CheckpointId;
@@ -300,7 +300,7 @@ export function renderDashboardPage(input: DashboardRenderInput): string {
             : `<td class="num">${fmtPct(s.directionHitRate, 1, false)}</td>
         <td class="num">${fmtPct(s.impliedMaePct, 2, false)}</td>
         <td class="num">${fmtPct(s.zeroBaselineMaePct, 2, false)}</td>
-        <td class="num ${diffClass}">${fmtPct(s.maeEdgePct, 2, true)}</td>`
+        <td class="num ${diffClass}">${fmtPp(s.maeEdgePct, 2, true)}</td>`
         }
       </tr>`;
     })
@@ -326,7 +326,7 @@ export function renderDashboardPage(input: DashboardRenderInput): string {
     <div class="chart-box">
       ${renderWhenDidSolanaKnowSvg(input.checkpointSummaries)}
       <div class="chart-caption">
-        <span><strong>Weekends are shared across stocks, so treat this as ${distinctWeekends} weekends, not ${activeCpSummary?.pairCount ?? 0} tests.</strong> (${distinctWeekends} weekends tracked across 9 liquid stocks)</span>
+        <span><strong>Weekends are shared across stocks, so treat this as ${distinctWeekends} weekends, not ${activeCpSummary?.pairCount ?? 0} tests.</strong></span>
         <span>Wilson 95% confidence intervals shown · Data by CoinGecko API</span>
       </div>
     </div>
@@ -349,8 +349,8 @@ export function renderDashboardPage(input: DashboardRenderInput): string {
       </div>
       <div class="card">
         <div class="metric-label">Better Than Guessing "No Change" By</div>
-        <div class="metric-val ${activeSavings !== null && activeSavings > 0 ? "pos" : ""}">${fmtPct(activeSavings, 2, true)}</div>
-        <div class="metric-sub" title="Positive means Solana beats guessing 0% Monday change">Error saved compared with guessing 0%</div>
+        <div class="metric-val ${activeSavings !== null && activeSavings > 0 ? "pos" : ""}">${fmtPp(activeSavings, 2, true)}</div>
+        <div class="metric-sub" title="Positive means Solana beats guessing 0% Monday change">Error saved vs. guessing 0%, in percentage points (pp)</div>
       </div>
     </section>
 
@@ -370,7 +370,7 @@ export function renderDashboardPage(input: DashboardRenderInput): string {
             <th class="num" title="How often Solana pointed the same way as Monday's US open">Direction Right</th>
             <th class="num" title="Average gap error vs Wall Street's Monday open">Solana Avg Miss</th>
             <th class="num" title="Average gap error if guessing 0% every week">"No Change" Miss</th>
-            <th class="num" title="How much closer Solana is than guessing no change">Better Than "No Change" By</th>
+            <th class="num" title="How much closer Solana is than guessing no change, in percentage points">Better Than "No Change" By (pp)</th>
           </tr>
         </thead>
         <tbody>
@@ -404,7 +404,7 @@ export function renderLiveTapePage(live: LiveTapeSnapshot): string {
   const modePill =
     live.mode === "weekend_live"
       ? `<span class="pill pill-good">WEEKEND TAPE LIVE</span>`
-      : `<span class="pill pill-muted">US EQUITY SESSION OPEN</span>`;
+      : `<span class="pill pill-muted">WEEKDAY · WEEKEND WINDOW CLOSED</span>`;
 
   const outsideBanner =
     live.mode === "open_market"
@@ -441,7 +441,7 @@ export function renderLiveTapePage(live: LiveTapeSnapshot): string {
                  <th class="num">Fri Close</th>
                  <th class="num">Mon 04:00 Implied</th>
                  <th class="num">Wall St Open</th>
-                 <th class="num">Average Miss</th>
+                 <th class="num">Miss</th>
                  <th class="num">Weekend Vol</th>
                  <th>Direction</th>
                </tr>

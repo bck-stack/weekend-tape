@@ -1,6 +1,6 @@
 import { isBasisPlausible, isPoolReserveTrustworthy } from "../metrics/engine.js";
 import type { OvernightStudyResult } from "../metrics/overnight.js";
-import { escHtml, fmtPct, fmtUsd, renderPageShell } from "./layout.js";
+import { escHtml, fmtPct, fmtPp, fmtUsd, renderPageShell } from "./layout.js";
 
 function renderOvernightLadderSvg(study: OvernightStudyResult): string {
   const w = 720;
@@ -68,7 +68,7 @@ export function renderOvernightPage(study: OvernightStudyResult): string {
             : `<td class="num">${s.directionHitRate != null ? fmtPct(s.directionHitRate, 1, false) : "N/A"}</td>
         <td class="num">${s.impliedMaePct != null ? fmtPct(s.impliedMaePct, 2, false) : "N/A"}</td>
         <td class="num">${s.zeroBaselineMaePct != null ? fmtPct(s.zeroBaselineMaePct, 2, false) : "N/A"}</td>
-        <td class="num ${cls}">${s.maeEdgePct != null ? fmtPct(s.maeEdgePct, 2, true) : "N/A"}</td>`
+        <td class="num ${cls}">${s.maeEdgePct != null ? fmtPp(s.maeEdgePct, 2, true) : "N/A"}</td>`
         }
         <td class="num">${fmtUsd(s.avgWeekendVolumeUsd, true)}</td>
       </tr>`;
@@ -118,7 +118,7 @@ export function renderOvernightPage(study: OvernightStudyResult): string {
             <th class="num">Direction Right</th>
             <th class="num">Solana Avg Miss</th>
             <th class="num">"No Change" Miss</th>
-            <th class="num">Better Than Zero</th>
+            <th class="num">Better Than "No Change" By (pp)</th>
             <th class="num">Avg Overnight Vol</th>
           </tr>
         </thead>
