@@ -40,6 +40,22 @@ export function formatHumanUtc(iso: string): string {
   return `${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]}, ${hh}:${mm} UTC`;
 }
 
+/** "2026-12-04" -> "Fri 4 Dec" (calendar date, no time zone shift). */
+export function formatHumanDay(ymd: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || "");
+  if (!m) return ymd;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  return `${days[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]}`;
+}
+
+/** "2026-11-27_to_2026-11-30" -> "Fri 27 Nov – Mon 30 Nov". */
+export function formatWindowId(id: string | null | undefined): string {
+  const parts = (id || "").split("_to_");
+  if (parts.length !== 2) return id || "";
+  return `${formatHumanDay(parts[0])} – ${formatHumanDay(parts[1])}`;
+}
+
 export function renderPageShell(options: {
   title: string;
   activeNav: "home" | "overnight" | "events" | "live" | "notes" | "methodology";

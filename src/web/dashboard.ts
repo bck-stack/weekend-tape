@@ -8,7 +8,7 @@ import {
 import type { LiveTapeSnapshot, LiveTokenTapeRow } from "../sync/backfill.js";
 import type { SyncRunRecord } from "../storage/tapeStore.js";
 import type { StockTokenSpec } from "../universe/tokens.js";
-import { escHtml, fmtPct, fmtUsd, formatHumanUtc, renderPageShell } from "./layout.js";
+import { escHtml, fmtPct, fmtUsd, formatHumanUtc, renderPageShell, formatHumanDay, formatWindowId } from "./layout.js";
 
 export interface DashboardRenderInput {
   activeCheckpoint: CheckpointId;
@@ -401,7 +401,7 @@ export function renderLiveTapePage(live: LiveTapeSnapshot): string {
     live.mode === "open_market"
       ? `<div class="banner">
           <div>
-            <strong>Next weekend window opens Fri 16:00 ET</strong> (${escHtml(live.window.closeDateEt)} to ${escHtml(live.window.openDateEt)}, ${live.window.durationHours}h) — ${live.lastCompletedWindowId ? `here is last weekend (${escHtml(live.lastCompletedWindowId)}).` : "latest market prices shown below."}
+            <strong>Next weekend window opens Fri 16:00 ET</strong> (${escHtml(formatHumanDay(live.window.closeDateEt))} to ${escHtml(formatHumanDay(live.window.openDateEt))}, ${live.window.durationHours}h). ${live.lastCompletedWindowId ? `Below: last weekend, ${escHtml(formatWindowId(live.lastCompletedWindowId))}.` : "Latest market prices are shown below."}
           </div>
           <span class="metric-sub">Data by CoinGecko API</span>
         </div>`
@@ -418,7 +418,7 @@ export function renderLiveTapePage(live: LiveTapeSnapshot): string {
 
   const lastWeekendSection =
     live.mode === "open_market" && lastCompletedRows.length > 0
-      ? `<h2>Last Weekend Recap (${escHtml(live.lastCompletedWindowId)} · Mon 04:00 ET Read)</h2>
+      ? `<h2>Last weekend: ${escHtml(formatWindowId(live.lastCompletedWindowId))}, read at Mon 04:00 ET</h2>
          <div class="table-wrap">
            <table>
              <thead>
@@ -482,7 +482,7 @@ export function renderLiveTapePage(live: LiveTapeSnapshot): string {
     <div>
       <h1>Live Weekend Tape</h1>
       <p class="lead">
-        ${modePill} · Upcoming/Current Window: <span class="mono">${escHtml(live.window.closeDateEt)}</span> to <span class="mono">${escHtml(live.window.openDateEt)}</span> (${live.window.durationHours}h). Updated ${escHtml(formatHumanUtc(live.nowUtcIso))}.
+        ${modePill} · ${live.mode === "open_market" ? "Next weekend" : "This weekend"}: ${escHtml(formatHumanDay(live.window.closeDateEt))} to ${escHtml(formatHumanDay(live.window.openDateEt))} (${live.window.durationHours}h). Updated ${escHtml(formatHumanUtc(live.nowUtcIso))}.
       </p>
     </div>
 
