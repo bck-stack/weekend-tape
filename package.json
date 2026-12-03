@@ -11,13 +11,16 @@
   "dependencies": {
     "@resvg/resvg-wasm": "^2.6.2",
     "@sentry/cloudflare": "^11.23.0",
-    "zod": "^3.24.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261129.1",
     "@types/node": "^22.13.0",
     "typescript": "^5.7.3",
-    "vitest": "^3.0.7",
+    "vitest": "^5.1.2",
     "wrangler": "^4.6.0"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
   }
 }
