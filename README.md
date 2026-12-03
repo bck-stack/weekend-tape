@@ -22,8 +22,8 @@
   ```
   Expected output summary:
   ```text
-   Test Files  10 passed (10)
-        Tests  106 passed (106)
+   Test Files  12 passed (12)
+        Tests  111 passed (111)
   ```
 - **Run live with your CoinGecko Analyst / Public key:**
   ```bash
@@ -60,7 +60,7 @@ Evaluating tokenized stocks right before `09:30 ET` mixes weekend price discover
 Solana serves as the 24/7 continuous price-discovery venue for tokenized US equities while Wall Street exchanges are closed (`Friday 16:00 ET` or `13:00 ET` half-days -> `Monday 09:30 ET` or `Tuesday 09:30 ET` after holidays):
 
 - **Primary Track (xStocks on Raydium CLMM):** 9 high-liquidity pools (`NVDAx`, `CRCLx`, `TSLAx`, `SPYx`, `GOOGLx`, `METAx`, `COINx`, `MSTRx`, `AAPLx`; `$310K`–`$2.54M` observed liquidity).
-- **Cross-Issuer Comparison Track (Ondo on Manifest):** `NVDAon` and `TSLAon` tracked side-by-side against `NVDAx` and `TSLAx` to contrast deep AMM pools against thin order books.
+- **Ondo tokens (`NVDAon`, `TSLAon`):** also tracked, but their Solana pools are too thin to price reliably today, so every page shows "No reliable pool price" for them instead of a number (any basis beyond ±20% or reserve under $5,000 is flagged, not shown).
 
 All verified mint addresses and pool addresses are cataloged in [`docs/UNIVERSE.md`](docs/UNIVERSE.md).
 
