@@ -1,5 +1,6 @@
 import {
   CHECKPOINT_IDS,
+  isBasisPlausible,
   summarizeCheckpoint,
   type CheckpointId,
   type CheckpointSummary,
@@ -52,7 +53,9 @@ export function buildMondayNoteMetrics(
   windowId: string,
   rows: WeekendGapObservation[]
 ): MondayNoteMetrics {
-  const windowRows = rows.filter((r) => r.windowId === windowId && r.dataStatus === "complete");
+  const windowRows = rows.filter(
+    (r) => r.windowId === windowId && r.dataStatus === "complete" && isBasisPlausible(r.fridayPremiumPct)
+  );
   const primaryRows = windowRows.filter((r) => r.issuer === "xStocks");
   const baseRows = primaryRows.length > 0 ? primaryRows : windowRows;
 

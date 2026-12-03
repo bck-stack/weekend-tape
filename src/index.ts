@@ -403,13 +403,14 @@ export async function handleRequest(
       live.lastCompletedObservations.find(
         (g) => g.symbol === spec.symbol && g.checkpoint === "mon_pre_market"
       ) ?? null;
+    const reliableRow = liveRow?.priceReliable ? liveRow : null;
     return new Response(
       renderEmbedCardHtml({
-        row: liveRow,
+        row: reliableRow,
         symbol: spec.symbol,
-        headlineGapPct: liveRow?.liveImpliedGapPct ?? latestGap?.impliedGapPct ?? null,
+        headlineGapPct: reliableRow?.liveImpliedGapPct ?? (liveRow ? null : latestGap?.impliedGapPct ?? null),
         headlineClose: liveRow?.lastStockClose ?? latestGap?.stockClosePrice ?? null,
-        headlineTokenPrice: liveRow?.tokenPriceUsd ?? latestGap?.preOpenVwap ?? null,
+        headlineTokenPrice: reliableRow?.tokenPriceUsd ?? (liveRow ? null : latestGap?.preOpenVwap ?? null),
         theme,
         baseOrigin: url.origin,
       }),

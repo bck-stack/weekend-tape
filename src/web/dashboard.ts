@@ -1,5 +1,7 @@
 import {
   CHECKPOINT_IDS,
+  isBasisPlausible,
+  isPoolReserveTrustworthy,
   type CheckpointId,
   type CheckpointSummary,
   type TokenAccuracySummary,
@@ -283,16 +285,23 @@ export function renderDashboardPage(input: DashboardRenderInput): string {
         s.lowLiquidityRate && s.lowLiquidityRate > 0.2
           ? ` <span class="pill pill-warn">Thin Pool</span>`
           : "";
+      const unreliable =
+        !isPoolReserveTrustworthy(s.latestLiquidityUsd) ||
+        (s.avgFridayPremiumPct != null && !isBasisPlausible(s.avgFridayPremiumPct));
 
       return `<tr>
         <td><a href="/stocks/${encodeURIComponent(s.symbol)}" class="mono" style="font-weight:700;">${escHtml(s.symbol)}</a> <span class="metric-sub">${escHtml(s.underlying)}</span></td>
         <td>${escHtml(s.issuer)}${liqWarnBadge}</td>
         <td class="num">${s.latestLiquidityUsd != null ? fmtUsd(s.latestLiquidityUsd, true) : '<span class="metric-sub">Not reported</span>'}</td>
         <td>${sampleBadge}</td>
-        <td class="num">${fmtPct(s.directionHitRate, 1, false)}</td>
+        ${
+          unreliable
+            ? `<td colspan="4" class="metric-sub" style="text-align:center;">No reliable pool price</td>`
+            : `<td class="num">${fmtPct(s.directionHitRate, 1, false)}</td>
         <td class="num">${fmtPct(s.impliedMaePct, 2, false)}</td>
         <td class="num">${fmtPct(s.zeroBaselineMaePct, 2, false)}</td>
-        <td class="num ${diffClass}">${fmtPct(s.maeEdgePct, 2, true)}</td>
+        <td class="num ${diffClass}">${fmtPct(s.maeEdgePct, 2, true)}</td>`
+        }
       </tr>`;
     })
     .join("");
@@ -413,7 +422,12 @@ export function renderLiveTapePage(live: LiveTapeSnapshot): string {
         </div>`;
 
   const lastCompletedRows = live.lastCompletedObservations
-    .filter((g) => g.checkpoint === "mon_pre_market" && g.dataStatus === "complete")
+    .filter(
+      (g) =>
+        g.checkpoint === "mon_pre_market" &&
+        g.dataStatus === "complete" &&
+        isBasisPlausible(g.fridayPremiumPct)
+    )
     .slice(0, 9);
 
   const lastWeekendSection =
@@ -455,16 +469,21 @@ export function renderLiveTapePage(live: LiveTapeSnapshot): string {
     .map((r) => {
       const gapClass =
         r.liveImpliedGapPct == null ? "" : r.liveImpliedGapPct >= 0 ? "pos" : "neg";
-      const warnBadge = r.lowLiquidityWarning
-        ? `<span class="pill pill-warn">Low Liquidity Warning</span>`
-        : `<span class="pill pill-good">Liquid</span>`;
+      const warnBadge = !r.priceReliable
+        ? `<span class="pill pill-warn" title="${escHtml(r.priceFlagReason ?? "Pool reserve too small or basis beyond ±20%")}">Low Liquidity Warning</span>`
+        : r.lowLiquidityWarning
+          ? `<span class="pill pill-warn">Low Liquidity Warning</span>`
+          : `<span class="pill pill-good">Liquid</span>`;
+      const priceAndBasisCells = r.priceReliable
+        ? `<td class="num">${fmtUsd(r.tokenPriceUsd)}</td>
+        <td class="num">${fmtPct(r.fridayPremiumPct, 2, true)}</td>
+        <td class="num">${fmtUsd(r.liveImpliedOpen)}</td>
+        <td class="num ${gapClass}">${fmtPct(r.liveImpliedGapPct, 2, true)}</td>`
+        : `<td colspan="4" class="metric-sub" style="text-align:left;" title="${escHtml(r.priceFlagReason ?? "")}">No reliable pool price</td>`;
       return `<tr>
         <td><a href="/stocks/${encodeURIComponent(r.symbol)}" class="mono" style="font-weight:700;">${escHtml(r.symbol)}</a> <span class="metric-sub">${escHtml(r.issuer)}</span></td>
         <td class="num">${fmtUsd(r.lastStockClose)}</td>
-        <td class="num">${fmtUsd(r.tokenPriceUsd)}</td>
-        <td class="num">${fmtPct(r.fridayPremiumPct, 2, true)}</td>
-        <td class="num">${fmtUsd(r.liveImpliedOpen)}</td>
-        <td class="num ${gapClass}">${fmtPct(r.liveImpliedGapPct, 2, true)}</td>
+        ${priceAndBasisCells}
         <td class="num">${fmtUsd(r.weekendVolumeUsd, true)}</td>
         <td class="num">${r.liquidityUsd != null ? fmtUsd(r.liquidityUsd, true) : '<span class="metric-sub">Not reported</span>'}</td>
         <td>${warnBadge}</td>

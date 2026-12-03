@@ -1,5 +1,9 @@
 export type CoinGeckoMode = "pro" | "x402" | "public";
 
+export const USDC_SOLANA_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+export const USDT_SOLANA_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+const STABLECOIN_MINTS = new Set([USDC_SOLANA_MINT, USDT_SOLANA_MINT]);
+
 export interface PoolSnapshot {
   address: string;
   name: string;
@@ -56,6 +60,49 @@ function parseFinite(val: string | number | null | undefined): number | null {
   if (val === null || val === undefined || val === "") return null;
   const n = Number(val);
   return Number.isFinite(n) ? n : null;
+}
+
+function mapRawPool(item: RawPoolResource, nowIso: string, fallbackId = ""): PoolSnapshot {
+  const attr = item.attributes!;
+  const address = attr.address || stripNetworkPrefix((item as { id?: string }).id) || fallbackId;
+  return {
+    address,
+    name: attr.pool_name ?? attr.name ?? address,
+    dexId: item.relationships?.dex?.data?.id ?? "unknown",
+    baseMint: stripNetworkPrefix(item.relationships?.base_token?.data?.id),
+    quoteMint: stripNetworkPrefix(item.relationships?.quote_token?.data?.id),
+    priceUsd: parseFinite(attr.base_token_price_usd) ?? 0,
+    reserveInUsd: parseFinite(attr.reserve_in_usd),
+    volume24hUsd: parseFinite(attr.volume_usd?.h24),
+    poolCreatedAt: attr.pool_created_at ?? null,
+    fetchedAt: nowIso,
+  };
+}
+
+export function parseTokenPoolsResponse(
+  payload: { data?: RawPoolResource[] },
+  nowIso = new Date().toISOString()
+): PoolSnapshot[] {
+  return (payload.data ?? [])
+    .filter((item) => Boolean(item.attributes?.address || (item as { id?: string }).id))
+    .map((item) => mapRawPool(item, nowIso));
+}
+
+/** Picks the deepest Solana USDC/USDT pool by reserve (tie-breaking by 24h volume). */
+export function selectDeepestStablecoinPool(
+  pools: readonly PoolSnapshot[],
+  tokenMint: string
+): PoolSnapshot | null {
+  const candidates = pools.filter(
+    (p) => p.baseMint === tokenMint && STABLECOIN_MINTS.has(p.quoteMint) && p.priceUsd > 0
+  );
+  if (candidates.length === 0) return null;
+  return [...candidates].sort((a, b) => {
+    const resA = a.reserveInUsd ?? -1;
+    const resB = b.reserveInUsd ?? -1;
+    if (resA !== resB) return resB - resA;
+    return (b.volume24hUsd ?? -1) - (a.volume24hUsd ?? -1);
+  })[0];
 }
 
 export class CoinGeckoClient {
@@ -131,19 +178,14 @@ export class CoinGeckoClient {
     if (!data?.attributes || !address) {
       throw new Error(`Missing pool data for ${poolAddress}`);
     }
-    const attr = data.attributes;
-    return {
-      address,
-      name: attr.pool_name ?? attr.name ?? poolAddress,
-      dexId: data.relationships?.dex?.data?.id ?? "unknown",
-      baseMint: stripNetworkPrefix(data.relationships?.base_token?.data?.id),
-      quoteMint: stripNetworkPrefix(data.relationships?.quote_token?.data?.id),
-      priceUsd: parseFinite(attr.base_token_price_usd) ?? 0,
-      reserveInUsd: parseFinite(attr.reserve_in_usd),
-      volume24hUsd: parseFinite(attr.volume_usd?.h24),
-      poolCreatedAt: attr.pool_created_at ?? null,
-      fetchedAt: new Date().toISOString(),
-    };
+    return mapRawPool(data, new Date().toISOString(), poolAddress);
+  }
+
+  async getTokenPools(tokenMint: string, network = "solana"): Promise<PoolSnapshot[]> {
+    const payload = await this.requestJson<{ data?: RawPoolResource[] }>(
+      `/onchain/networks/${network}/tokens/${tokenMint}/pools`
+    );
+    return parseTokenPoolsResponse(payload);
   }
 
   async searchSolanaPools(query: string): Promise<PoolSnapshot[]> {
@@ -152,23 +194,7 @@ export class CoinGeckoClient {
     );
     const list = payload.data ?? [];
     const now = new Date().toISOString();
-    return list
-      .filter((item) => Boolean(item.attributes?.address))
-      .map((item) => {
-        const attr = item.attributes!;
-        return {
-          address: attr.address!,
-          name: attr.pool_name ?? attr.name ?? attr.address!,
-          dexId: item.relationships?.dex?.data?.id ?? "unknown",
-          baseMint: stripNetworkPrefix(item.relationships?.base_token?.data?.id),
-          quoteMint: stripNetworkPrefix(item.relationships?.quote_token?.data?.id),
-          priceUsd: parseFinite(attr.base_token_price_usd) ?? 0,
-          reserveInUsd: parseFinite(attr.reserve_in_usd),
-          volume24hUsd: parseFinite(attr.volume_usd?.h24),
-          poolCreatedAt: attr.pool_created_at ?? null,
-          fetchedAt: now,
-        };
-      });
+    return list.filter((item) => Boolean(item.attributes?.address)).map((item) => mapRawPool(item, now));
   }
 
   async getPoolOhlcvHours(

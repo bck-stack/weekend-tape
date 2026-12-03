@@ -1,3 +1,4 @@
+import { isBasisPlausible, isPoolReserveTrustworthy } from "../metrics/engine.js";
 import type { OvernightStudyResult } from "../metrics/overnight.js";
 import { escHtml, fmtPct, fmtUsd, renderPageShell } from "./layout.js";
 
@@ -55,19 +56,27 @@ export function renderOvernightPage(study: OvernightStudyResult): string {
     .map((s) => {
       const cls =
         s.maeEdgePct == null ? "" : s.maeEdgePct > 0 ? "pos" : "neg";
+      const unreliable =
+        !isPoolReserveTrustworthy(s.latestLiquidityUsd) ||
+        (s.avgFridayPremiumPct != null && !isBasisPlausible(s.avgFridayPremiumPct));
       return `<tr>
         <td><a href="/stocks/${encodeURIComponent(s.symbol)}" class="mono" style="font-weight:700;">${escHtml(s.symbol)}</a> <span class="metric-sub">${escHtml(s.issuer)}</span></td>
         <td class="num">${s.sampleCount}</td>
-        <td class="num">${s.directionHitRate != null ? fmtPct(s.directionHitRate, 1, false) : "N/A"}</td>
+        ${
+          unreliable
+            ? `<td colspan="4" class="metric-sub" style="text-align:center;">No reliable pool price</td>`
+            : `<td class="num">${s.directionHitRate != null ? fmtPct(s.directionHitRate, 1, false) : "N/A"}</td>
         <td class="num">${s.impliedMaePct != null ? fmtPct(s.impliedMaePct, 2, false) : "N/A"}</td>
         <td class="num">${s.zeroBaselineMaePct != null ? fmtPct(s.zeroBaselineMaePct, 2, false) : "N/A"}</td>
-        <td class="num ${cls}">${s.maeEdgePct != null ? fmtPct(s.maeEdgePct, 2, true) : "N/A"}</td>
+        <td class="num ${cls}">${s.maeEdgePct != null ? fmtPct(s.maeEdgePct, 2, true) : "N/A"}</td>`
+        }
         <td class="num">${fmtUsd(s.avgWeekendVolumeUsd, true)}</td>
       </tr>`;
     })
     .join("");
 
   const recentRows = study.sampleObservations
+    .filter((o) => o.dataStatus === "complete" && isBasisPlausible(o.fridayPremiumPct))
     .slice(0, 12)
     .map(
       (o) => `<tr>

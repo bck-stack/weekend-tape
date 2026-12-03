@@ -465,7 +465,7 @@ export class D1TapeStore implements TapeStore {
       weekendCandleCount: Number(r.weekend_candle_count),
       poolLiquidityUsd: r.pool_liquidity_usd == null ? null : Number(r.pool_liquidity_usd),
       lowLiquidityWarning: Boolean(r.low_liquidity_warning),
-      dataStatus: r.data_status as "complete" | "missing_token_data",
+      dataStatus: r.data_status as "complete" | "missing_token_data" | "implausible_basis",
     }));
   }
 

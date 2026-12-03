@@ -18,14 +18,14 @@ Every token, mint address, primary Solana pool address, liquidity figure, and ea
 
 *Note on history depth: `TSLAx` was paged all the way back to `2026-02-12T16:00:00Z` (5,000+ hourly bars across 41 weekends); other primary symbols show the 2,000-hour two-page check depth (`2026-09-07`–`2026-10-07`) and support further backward pagination in the backfill pipeline.*
 
-## Issuer Comparison Track (Ondo on Solana Manifest CLOB)
+## Issuer Comparison Track (Ondo on Solana)
 
-Two Ondo tokenized stock pools on Solana are tracked alongside `NVDAx` and `TSLAx` to quantify cross-issuer liquidity and weekend price-discovery differences for identical underlying equities:
+Two Ondo tokenized stock pools on Solana are tracked alongside `NVDAx` and `TSLAx` selecting the deepest CoinGecko stablecoin pair (`USDC`/`USDT`) per mint. Pools with unreported reserves or reserves below `$5,000` (and any basis beyond `±20%`) are flagged as `"No reliable pool price"`:
 
 | Token | Underlying | Issuer | Mint (Solana) | Main Pool | Pool Pair / DEX | Observed Liquidity (USD) | Earliest Observed Hourly OHLCV (UTC) | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `NVDAon` | `NVDA` | Ondo | `gEGtLTPNQ7jcg25zTetkbmF7teoDLcrfTnQfmn2ondo` | `2JXQ63VYPGt9bMeDVRqutfgqdrSkaUvUc1a1Nst4m4U7` | `NVDAon / USDC` (`manifest`) | N/A (`null` reported by DEX) | `2026-10-07T07:00:00Z` | 139 hourly bars total; sparse trading |
-| `TSLAon` | `TSLA` | Ondo | `KeGv7bsfR4MheC1CkmnAVceoApjrkvBhHYjWb67ondo` | `CssN8yfPxKD3Zds1bEnjKsCFDrQ4TxLXkRf5xwVzwzQ4` | `TSLAon / USDC` (`manifest`) | N/A (`null` reported by DEX) | `2026-10-18T10:00:00Z` | Only 5 hourly bars recorded; illiquid on-chain |
+| `NVDAon` | `NVDA` | Ondo | `gEGtLTPNQ7jcg25zTetkbmF7teoDLcrfTnQfmn2ondo` | `Hrxr1QebBryjbHkfpE2t8sBNRNe2hFcRfToaNmkLtEgT` | `NVDAon / USDT` (`manifest`) | N/A (`null` reported by DEX) | `2026-10-07T07:00:00Z` | Most active stablecoin pair; reserves unreported (flagged unreliable) |
+| `TSLAon` | `TSLA` | Ondo | `KeGv7bsfR4MheC1CkmnAVceoApjrkvBhHYjWb67ondo` | `7ffddRXsLfAzZ1UsLEm49yEmmvUu26FtbPBv6AWy9YZ2` | `TSLAon / USDC` (`meteora`) | \$765 | `2026-10-18T10:00:00Z` | Deepest USDC reserve on CoinGecko; below `$5,000` floor (flagged unreliable) |
 
 ## Excluded Candidates During Discovery
 

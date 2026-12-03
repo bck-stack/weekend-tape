@@ -1,4 +1,8 @@
-import type { CoinGeckoClient, OhlcvCandle } from "../coingecko/client.js";
+import {
+  selectDeepestStablecoinPool,
+  type CoinGeckoClient,
+  type OhlcvCandle,
+} from "../coingecko/client.js";
 import {
   addCalendarDays,
   buildWeekendWindows,
@@ -8,9 +12,11 @@ import {
 } from "../market/calendar.js";
 import type { EquityDailyBar, YahooFinanceClient } from "../market/yahoo.js";
 import {
+  assessPoolPriceTrust,
   CHECKPOINT_IDS,
   DEFAULT_PREOPEN_HOURS,
   evaluateWeekendWindows,
+  isBasisPlausible,
   LOW_LIQUIDITY_USD_THRESHOLD,
   LOW_WEEKEND_VOLUME_USD_THRESHOLD,
   type WeekendGapObservation,
@@ -48,6 +54,8 @@ export interface LiveTokenTapeRow {
   weekendVolumeUsd: number;
   liquidityUsd: number | null;
   lowLiquidityWarning: boolean;
+  priceReliable: boolean;
+  priceFlagReason: string | null;
   hourlySeries: Array<{ timestampSec: number; close: number; impliedGapPct: number | null }>;
 }
 
@@ -109,12 +117,23 @@ export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<Sy
 
   // 2. Sync each token pool snapshot + OHLCV incrementally or fully
   for (const spec of tokens) {
+    let activePoolAddress = spec.poolAddress;
     let liquidityUsd = spec.observedLiquidityUsd;
     let lastPriceUsd: number | null = null;
     let volume24hUsd: number | null = null;
 
     try {
-      const pool = await opts.coingecko.getPoolInfo(spec.poolAddress);
+      if (typeof (opts.coingecko as { getTokenPools?: unknown }).getTokenPools === "function") {
+        try {
+          const pools = await opts.coingecko.getTokenPools(spec.mint);
+          const bestPool = selectDeepestStablecoinPool(pools, spec.mint);
+          if (bestPool) activePoolAddress = bestPool.address;
+        } catch {
+          // Ignore when mock fetch or API doesn't expose /tokens/:mint/pools
+        }
+      }
+
+      const pool = await opts.coingecko.getPoolInfo(activePoolAddress);
       liquidityUsd = pool.reserveInUsd ?? spec.observedLiquidityUsd;
       lastPriceUsd = pool.priceUsd || null;
       volume24hUsd = pool.volume24hUsd;
@@ -125,7 +144,7 @@ export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<Sy
         issuer: spec.issuer,
         tier: spec.tier,
         mint: spec.mint,
-        poolAddress: spec.poolAddress,
+        poolAddress: activePoolAddress,
         dexId: pool.dexId || spec.dexId,
         liquidityUsd,
         lastPriceUsd,
@@ -144,7 +163,7 @@ export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<Sy
           : Math.max(0, latestTs - 2 * 3600);
       const pages = opts.full || latestTs === null ? maxPages : 1;
 
-      const fetchedCandles = await opts.coingecko.getPoolOhlcvHistory(spec.poolAddress, sinceSec, pages);
+      const fetchedCandles = await opts.coingecko.getPoolOhlcvHistory(activePoolAddress, sinceSec, pages);
       if (fetchedCandles.length > 0) {
         await opts.store.upsertTokenOhlcv(spec.symbol, fetchedCandles);
         if (lastPriceUsd === null) {
@@ -247,23 +266,41 @@ export async function buildLiveTapeSnapshot(
         : candles.slice(-24);
 
     const latestCandle = candles[candles.length - 1] ?? null;
-    const tokenPriceUsd = rec?.lastPriceUsd ?? latestCandle?.close ?? null;
+    const rawTokenPriceUsd = rec?.lastPriceUsd ?? latestCandle?.close ?? null;
     const lastStockClose = closeBar?.close ?? null;
-    const fridayPremiumPct =
+    const rawFridayPremiumPct =
       lastStockClose && friCandle ? (friCandle.close - lastStockClose) / lastStockClose : null;
-    const liveImpliedGapPct =
-      tokenPriceUsd && friCandle
-        ? tokenPriceUsd / friCandle.close - 1
-        : tokenPriceUsd && lastStockClose
-          ? tokenPriceUsd / lastStockClose - 1
+    const rawSpotBasisPct =
+      rawTokenPriceUsd && lastStockClose ? (rawTokenPriceUsd - lastStockClose) / lastStockClose : null;
+    const rawLiveImpliedGapPct =
+      rawTokenPriceUsd && friCandle
+        ? rawTokenPriceUsd / friCandle.close - 1
+        : rawTokenPriceUsd && lastStockClose
+          ? rawTokenPriceUsd / lastStockClose - 1
           : null;
+
+    const trust = assessPoolPriceTrust({
+      priceUsd: rawTokenPriceUsd,
+      liquidityUsd,
+      fridayPremiumPct: rawFridayPremiumPct,
+      spotBasisPct: rawSpotBasisPct,
+      impliedGapPct: rawLiveImpliedGapPct,
+    });
+
+    const tokenPriceUsd = trust.ok ? rawTokenPriceUsd : null;
+    const fridayPremiumPct =
+      trust.ok && rawFridayPremiumPct != null && isBasisPlausible(rawFridayPremiumPct)
+        ? rawFridayPremiumPct
+        : null;
+    const liveImpliedGapPct = trust.ok ? rawLiveImpliedGapPct : null;
     const liveImpliedOpen =
-      lastStockClose !== null && liveImpliedGapPct !== null
+      trust.ok && lastStockClose !== null && liveImpliedGapPct !== null
         ? lastStockClose * (1 + liveImpliedGapPct)
         : null;
 
     const weekendVolumeUsd = liveWindowCandles.reduce((acc, c) => acc + c.volumeUsd, 0);
     const lowLiquidityWarning =
+      !trust.ok ||
       liquidityUsd === null ||
       liquidityUsd < LOW_LIQUIDITY_USD_THRESHOLD ||
       (status === "weekend_live" && weekendVolumeUsd < LOW_WEEKEND_VOLUME_USD_THRESHOLD);
@@ -273,7 +310,7 @@ export async function buildLiveTapeSnapshot(
       underlying: spec.underlying,
       issuer: spec.issuer,
       tier: spec.tier,
-      poolAddress: spec.poolAddress,
+      poolAddress: rec?.poolAddress ?? spec.poolAddress,
       lastStockClose,
       tokenPriceUsd,
       fridayPremiumPct,
@@ -282,11 +319,15 @@ export async function buildLiveTapeSnapshot(
       weekendVolumeUsd,
       liquidityUsd,
       lowLiquidityWarning,
-      hourlySeries: liveWindowCandles.slice(-48).map((c) => ({
-        timestampSec: c.timestampSec,
-        close: c.close,
-        impliedGapPct: friCandle ? c.close / friCandle.close - 1 : null,
-      })),
+      priceReliable: trust.ok,
+      priceFlagReason: trust.reason,
+      hourlySeries: trust.ok
+        ? liveWindowCandles.slice(-48).map((c) => ({
+            timestampSec: c.timestampSec,
+            close: c.close,
+            impliedGapPct: friCandle ? c.close / friCandle.close - 1 : null,
+          }))
+        : [],
     });
   }
 

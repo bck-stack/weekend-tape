@@ -1,5 +1,7 @@
 import {
   CHECKPOINT_IDS,
+  isBasisPlausible,
+  isPoolReserveTrustworthy,
   summarizeTokenAccuracy,
   type CheckpointId,
   type TokenAccuracySummary,
@@ -173,6 +175,23 @@ export function renderStockDetailPage(input: {
       </div>`
     : "";
 
+  const poolTrusted = isPoolReserveTrustworthy(summary.latestLiquidityUsd);
+  const basisPlausible =
+    summary.avgFridayPremiumPct == null || isBasisPlausible(summary.avgFridayPremiumPct);
+  const unreliableNotice = !poolTrusted
+    ? `<div class="banner banner-warn">
+        <div>
+          <strong>No reliable pool price:</strong> CoinGecko reports less than $5,000 in pool reserves (or no reserve depth) for this pool, so weekend accuracy numbers are suppressed and any basis beyond ±20% is flagged.
+        </div>
+      </div>`
+    : !basisPlausible
+      ? `<div class="banner banner-warn">
+          <div>
+            <strong>Flagged basis:</strong> Friday closing basis exceeds ±20%, so observations are flagged rather than shown as valid price discovery.
+          </div>
+        </div>`
+      : "";
+
   const weekendRowsHtml = sortedWindowIds
     .map((winId) => {
       const m = byWindow.get(winId)!;
@@ -183,10 +202,16 @@ export function renderStockDetailPage(input: {
       const mon4 = m.get("mon_pre_market");
       const mon930 = m.get("mon_pre_open");
 
-      const fmtCp = (ob: WeekendGapObservation | undefined) =>
-        ob && ob.dataStatus === "complete"
-          ? `<span class="${ob.impliedGapPct >= 0 ? "pos" : "neg"}">${fmtPct(ob.impliedGapPct)}</span> <span class="metric-sub">${ob.directionHit ? "✓" : "✕"}</span>`
-          : `<span class="metric-sub">N/A</span>`;
+      const fmtCp = (ob: WeekendGapObservation | undefined) => {
+        if (!ob) return `<span class="metric-sub">N/A</span>`;
+        if (ob.dataStatus === "implausible_basis" || !isBasisPlausible(ob.fridayPremiumPct)) {
+          return `<span class="pill pill-warn" title="Basis exceeds ±20% guard">Flagged</span>`;
+        }
+        if (ob.dataStatus === "complete") {
+          return `<span class="${ob.impliedGapPct >= 0 ? "pos" : "neg"}">${fmtPct(ob.impliedGapPct)}</span> <span class="metric-sub">${ob.directionHit ? "✓" : "✕"}</span>`;
+        }
+        return `<span class="metric-sub">N/A</span>`;
+      };
 
       const specialFlags = [
         ref.isEarlyClose ? `<span class="pill pill-muted">13:00 ET Close</span>` : "",
@@ -235,22 +260,23 @@ export function renderStockDetailPage(input: {
       Issuer: <strong>${escHtml(spec.issuer)}</strong> · Venue: <span class="mono">${escHtml(spec.dexId)}</span>
     </p>
     ${sampleNotice}
+    ${unreliableNotice}
     ${siblingBanner}
 
     <section aria-label="Pre-market checkpoint summary" class="grid-cards">
       <div class="card">
         <div class="metric-label">Mon 04:00 ET Direction Right</div>
-        <div class="metric-val">${fmtPct(summary.directionHitRate, 1, false)}</div>
-        <div class="metric-sub">${summary.sampleCount} completed weekends</div>
+        <div class="metric-val">${poolTrusted && basisPlausible ? fmtPct(summary.directionHitRate, 1, false) : "—"}</div>
+        <div class="metric-sub">${poolTrusted && basisPlausible ? `${summary.sampleCount} completed weekends` : "No reliable pool price"}</div>
       </div>
       <div class="card">
         <div class="metric-label">Solana Average Miss</div>
-        <div class="metric-val">${fmtPct(summary.impliedMaePct, 2, false)}</div>
-        <div class="metric-sub">"No change" miss: ${fmtPct(summary.zeroBaselineMaePct, 2, false)}</div>
+        <div class="metric-val">${poolTrusted && basisPlausible ? fmtPct(summary.impliedMaePct, 2, false) : "—"}</div>
+        <div class="metric-sub">${poolTrusted && basisPlausible ? `"No change" miss: ${fmtPct(summary.zeroBaselineMaePct, 2, false)}` : "Suppressed until pool is reliable"}</div>
       </div>
       <div class="card">
         <div class="metric-label">Better Than "No Change" By</div>
-        <div class="metric-val ${edgeClass}">${fmtPct(summary.maeEdgePct, 2, true)}</div>
+        <div class="metric-val ${edgeClass}">${poolTrusted && basisPlausible ? fmtPct(summary.maeEdgePct, 2, true) : "—"}</div>
         <div class="metric-sub">Positive means closer than guessing 0%</div>
       </div>
       <div class="card">
@@ -341,7 +367,7 @@ export function renderStockDetailPage(input: {
     <div class="card">
       <h3>Details</h3>
       <p class="metric-sub" style="margin:0 0 6px;">
-        <strong>Average Friday closing gap (basis):</strong> <strong class="mono">${fmtPct(summary.avgFridayPremiumPct, 2, true)}</strong> — average Friday token-to-stock difference, subtracted from weekend moves so steady token premiums are not mistaken for Monday news.
+        <strong>Average Friday closing gap (basis):</strong> <strong class="mono">${basisPlausible ? fmtPct(summary.avgFridayPremiumPct, 2, true) : "Flagged (>±20%)"}</strong> — average Friday token-to-stock difference, subtracted from weekend moves so steady token premiums are not mistaken for Monday news.
       </p>
       <p class="metric-sub" style="margin:0 0 6px;">
         <strong>Contract addresses:</strong> Mint: <span class="mono">${escHtml(spec.mint)}</span> · Pool: <span class="mono">${escHtml(spec.poolAddress)}</span>

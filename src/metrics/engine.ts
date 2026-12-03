@@ -47,6 +47,41 @@ export function checkpointUtcMs(w: WeekendWindow, id: CheckpointId): number {
 export const MIN_SAMPLE_SIZE_FOR_RANKING = 4;
 export const LOW_LIQUIDITY_USD_THRESHOLD = 200_000;
 export const LOW_WEEKEND_VOLUME_USD_THRESHOLD = 10_000;
+export const MIN_TRUSTWORTHY_POOL_RESERVE_USD = 5_000;
+export const MAX_PLAUSIBLE_BASIS_PCT = 0.20;
+
+export function isBasisPlausible(basisPct: number | null | undefined): boolean {
+  return basisPct != null && Number.isFinite(basisPct) && Math.abs(basisPct) <= MAX_PLAUSIBLE_BASIS_PCT;
+}
+
+export function isPoolReserveTrustworthy(liquidityUsd: number | null | undefined): boolean {
+  return liquidityUsd != null && Number.isFinite(liquidityUsd) && liquidityUsd >= MIN_TRUSTWORTHY_POOL_RESERVE_USD;
+}
+
+export function assessPoolPriceTrust(opts: {
+  priceUsd: number | null;
+  liquidityUsd: number | null;
+  fridayPremiumPct?: number | null;
+  spotBasisPct?: number | null;
+  impliedGapPct?: number | null;
+}): { ok: boolean; reason: string | null } {
+  if (opts.priceUsd == null || !Number.isFinite(opts.priceUsd) || opts.priceUsd <= 0) {
+    return { ok: false, reason: "Missing pool price" };
+  }
+  if (!isPoolReserveTrustworthy(opts.liquidityUsd)) {
+    return { ok: false, reason: "Pool reserve below $5K or unreported" };
+  }
+  if (opts.fridayPremiumPct != null && !isBasisPlausible(opts.fridayPremiumPct)) {
+    return { ok: false, reason: "Friday basis exceeds ±20%" };
+  }
+  if (opts.spotBasisPct != null && !isBasisPlausible(opts.spotBasisPct)) {
+    return { ok: false, reason: "Spot basis exceeds ±20%" };
+  }
+  if (opts.impliedGapPct != null && !isBasisPlausible(opts.impliedGapPct)) {
+    return { ok: false, reason: "Implied basis exceeds ±20%" };
+  }
+  return { ok: true, reason: null };
+}
 
 export interface WeekendGapObservation {
   checkpoint: CheckpointId;
@@ -84,7 +119,7 @@ export interface WeekendGapObservation {
   weekendCandleCount: number;
   poolLiquidityUsd: number | null;
   lowLiquidityWarning: boolean;
-  dataStatus: "complete" | "missing_token_data";
+  dataStatus: "complete" | "missing_token_data" | "implausible_basis";
 }
 
 export interface TokenAccuracySummary {
@@ -255,6 +290,51 @@ export function evaluateWeekendWindows(
     const tokenFriClosePrice = friTokenCandle.close;
     const fridayPremiumPct = (tokenFriClosePrice - friStock.close) / friStock.close;
     const rawTokenGapPct = (preOpenStats.vwap - friStock.close) / friStock.close;
+    const thinPoolForGap =
+      opts.poolLiquidityUsd === null || opts.poolLiquidityUsd < MIN_TRUSTWORTHY_POOL_RESERVE_USD;
+
+    // Guard against stale/mismatched pools: any Friday basis beyond ±20% (or unbacked pool >±20% vs close) is flagged
+    if (!isBasisPlausible(fridayPremiumPct) || (thinPoolForGap && !isBasisPlausible(rawTokenGapPct))) {
+      results.push({
+        checkpoint,
+        checkpointUtcMs: cutoffUtcMs,
+        symbol: opts.symbol,
+        underlying: opts.underlying,
+        issuer: opts.issuer,
+        windowId: w.id,
+        closeDateEt: w.closeDateEt,
+        openDateEt: w.openDateEt,
+        closeUtcMs: w.closeUtcMs,
+        openUtcMs: w.openUtcMs,
+        durationHours: w.durationHours,
+        isEarlyClose: w.isEarlyClose,
+        isExtendedHoliday: w.isExtendedHoliday,
+        holidayNote: w.holidayNote,
+        stockClosePrice: friStock.close,
+        stockOpenPrice: monStock.open,
+        tokenFriClosePrice,
+        fridayPremiumPct,
+        preOpenVwap: preOpenStats.vwap,
+        preOpenVwapHours: preOpenStats.candleCount,
+        preOpenVolumeUsd: preOpenStats.volumeUsd,
+        lastTradePrice: preOpenStats.lastPrice,
+        rawTokenGapPct,
+        impliedOpenPrice: 0,
+        impliedGapPct: 0,
+        lastTradeImpliedGapPct: 0,
+        actualGapPct,
+        absErrorPct: zeroBaselineAbsErrorPct,
+        zeroBaselineAbsErrorPct,
+        beatsZeroBaseline: false,
+        directionHit: false,
+        weekendVolumeUsd,
+        weekendCandleCount: weekendCandles.length,
+        poolLiquidityUsd: opts.poolLiquidityUsd,
+        lowLiquidityWarning: true,
+        dataStatus: "implausible_basis",
+      });
+      continue;
+    }
 
     // Remove baseline Friday premium multiplicatively: impliedOpen = vwap / (tokenFri / stockClose)
     const fridayBasisRatio = tokenFriClosePrice / friStock.close;
