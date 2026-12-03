@@ -29,6 +29,17 @@ export function fmtNum(val: number | null | undefined, digits = 2): string {
   return val.toFixed(digits);
 }
 
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function formatHumanUtc(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return iso;
+  const d = new Date(ms);
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  return `${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]}, ${hh}:${mm} UTC`;
+}
+
 export function renderPageShell(options: {
   title: string;
   activeNav: "home" | "overnight" | "events" | "live" | "notes" | "methodology";
@@ -285,6 +296,56 @@ export function renderPageShell(options: {
       justify-content: space-between;
       gap: 12px;
     }
+    .hero-ladder-mobile { display: none; }
+    .hero-ladder-mobile-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .mobile-ladder-row {
+      padding: 10px 0;
+      border-top: 1px solid var(--border);
+    }
+    .mobile-ladder-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 1rem;
+    }
+    .mobile-ladder-title { font-weight: 700; color: var(--ink); }
+    .mobile-ladder-pct { font-family: var(--mono); font-weight: 750; font-size: 1.15rem; color: var(--ink); }
+    .mobile-ladder-track {
+      position: relative;
+      height: 14px;
+      background: var(--surface-alt);
+      border-radius: 999px;
+      margin: 7px 0 6px;
+      overflow: visible;
+    }
+    .mobile-ladder-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+    .mobile-ladder-coin {
+      position: absolute;
+      left: 50%;
+      top: -3px;
+      bottom: -3px;
+      width: 2px;
+      border-left: 2px dashed var(--warn);
+    }
+    .mobile-ladder-meta {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
     @media (max-width: 680px) {
       .wrap { padding: 0 12px; }
       .nav-link { padding: 5px 8px; font-size: 0.82rem; }
@@ -292,6 +353,10 @@ export function renderPageShell(options: {
       h1 { font-size: 1.35rem; }
       th, td { padding: 8px 9px; font-size: 0.82rem; }
       .metric-val { font-size: 1.3rem; }
+    }
+    @media (max-width: 600px) {
+      .hero-ladder-desktop { display: none; }
+      .hero-ladder-mobile { display: block; }
     }
   </style>
 </head>

@@ -8,7 +8,7 @@ import {
 import type { LiveTapeSnapshot, LiveTokenTapeRow } from "../sync/backfill.js";
 import type { SyncRunRecord } from "../storage/tapeStore.js";
 import type { StockTokenSpec } from "../universe/tokens.js";
-import { escHtml, fmtPct, fmtUsd, renderPageShell } from "./layout.js";
+import { escHtml, fmtPct, fmtUsd, formatHumanUtc, renderPageShell } from "./layout.js";
 
 export interface DashboardRenderInput {
   activeCheckpoint: CheckpointId;
@@ -82,16 +82,56 @@ function renderWhenDidSolanaKnowSvg(checkpoints: CheckpointSummary[]): string {
     })
     .join("");
 
-  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="When did Solana know checkpoint bar chart" style="width:100%;height:auto;display:block;">
-    <rect x="${padL}" y="${padT}" width="${innerW}" height="${chartH}" fill="#fbfaf7" stroke="#dad5c9" />
-    <line x1="${padL}" y1="${y50.toFixed(1)}" x2="${w - padR}" y2="${y50.toFixed(1)}" stroke="#8c4b00" stroke-width="1.5" stroke-dasharray="5,4" />
-    <text x="${padL + 8}" y="${(y50 - 6).toFixed(1)}" font-size="11" font-weight="650" fill="#8c4b00">50% coin-flip line</text>
-    <text x="${padL - 8}" y="${padT + 10}" text-anchor="end" font-size="10.5" fill="#525866">100%</text>
-    <text x="${padL - 8}" y="${y50 + 4}" text-anchor="end" font-size="10.5" fill="#525866">50%</text>
-    <text x="${padL - 8}" y="${padT + chartH}" text-anchor="end" font-size="10.5" fill="#525866">0%</text>
-    ${barItems}
-    <text x="${w - padR}" y="${h - 8}" text-anchor="end" font-size="10" fill="#525866">Data by CoinGecko API</text>
-  </svg>`;
+  return `<div class="hero-ladder-desktop">
+    <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="When did Solana know checkpoint bar chart" style="width:100%;height:auto;display:block;">
+      <rect x="${padL}" y="${padT}" width="${innerW}" height="${chartH}" fill="#fbfaf7" stroke="#dad5c9" />
+      <text x="${padL - 8}" y="${padT + 10}" text-anchor="end" font-size="10.5" fill="#525866">100%</text>
+      <text x="${padL - 8}" y="${y50 + 4}" text-anchor="end" font-size="10.5" fill="#525866">50%</text>
+      <text x="${padL - 8}" y="${padT + chartH}" text-anchor="end" font-size="10.5" fill="#525866">0%</text>
+      ${barItems}
+      <line x1="${padL}" y1="${y50.toFixed(1)}" x2="${w - padR}" y2="${y50.toFixed(1)}" stroke="#8c4b00" stroke-width="1.6" stroke-dasharray="5,4" />
+      <rect x="${padL + 8}" y="${(y50 - 20).toFixed(1)}" width="108" height="16" rx="4" fill="#fbfaf7" fill-opacity="0.94" stroke="#e2d5be" stroke-width="0.8" />
+      <text x="${padL + 13}" y="${(y50 - 8).toFixed(1)}" font-size="11" font-weight="700" fill="#8c4b00">50% coin-flip line</text>
+      <text x="${w - padR}" y="${h - 8}" text-anchor="end" font-size="10" fill="#525866">Data by CoinGecko API</text>
+    </svg>
+  </div>
+  <div class="hero-ladder-mobile" aria-label="When did Solana know mobile summary">
+    <div class="hero-ladder-mobile-head">
+      <span><strong>Direction Right</strong> across 4 checkpoints</span>
+      <span style="color:#8c4b00;font-weight:700;">Dashed line = 50% coin-flip</span>
+    </div>
+    ${checkpoints
+      .map((cp) => {
+        const pct = cp.hitRate ?? 0;
+        const widthPct = Math.max(2, Math.min(100, pct * 100));
+        const pctText = cp.hitRate != null ? `${(cp.hitRate * 100).toFixed(1)}%` : "N/A";
+        const barColor =
+          cp.checkpoint === "mon_pre_market"
+            ? "#126b3d"
+            : cp.checkpoint === "mon_pre_open"
+              ? "#0f5c4d"
+              : "#4e7a71";
+        const missText =
+          cp.avgMissPct != null && cp.noChangeGuessMissPct != null
+            ? `Avg miss ${(cp.avgMissPct * 100).toFixed(2)}% vs ${(cp.noChangeGuessMissPct * 100).toFixed(2)}% "no change"`
+            : "No completed weekends";
+        return `<div class="mobile-ladder-row">
+          <div class="mobile-ladder-top">
+            <span class="mobile-ladder-title">${escHtml(SHORT_CP_NAMES[cp.checkpoint])} <span style="font-weight:400;color:var(--muted);font-size:0.86rem;">· ${escHtml(SHORT_CP_SUBS[cp.checkpoint])}</span></span>
+            <span class="mobile-ladder-pct">${escHtml(pctText)}</span>
+          </div>
+          <div class="mobile-ladder-track">
+            <div class="mobile-ladder-fill" style="width:${widthPct.toFixed(1)}%;background:${barColor};"></div>
+            <div class="mobile-ladder-coin" title="50% coin-flip baseline"></div>
+          </div>
+          <div class="mobile-ladder-meta">
+            <span>${escHtml(missText)}</span>
+            <span class="mono">${cp.hits}/${cp.pairCount}</span>
+          </div>
+        </div>`;
+      })
+      .join("")}
+  </div>`;
 }
 
 function renderScatterSvg(observations: WeekendGapObservation[]): string {
@@ -198,12 +238,6 @@ export function renderDashboardPage(input: DashboardRenderInput): string {
     return edgeB - edgeA;
   });
 
-  const issuerPairs = ["TSLA", "NVDA"].map((underlying) => {
-    const xstocks = input.summaries.find((s) => s.underlying === underlying && s.issuer === "xStocks");
-    const ondo = input.summaries.find((s) => s.underlying === underlying && s.issuer === "Ondo");
-    return { underlying, xstocks, ondo };
-  });
-
   const windowStatusBanner =
     input.live.mode === "weekend_live"
       ? `<div class="banner">
@@ -216,7 +250,7 @@ export function renderDashboardPage(input: DashboardRenderInput): string {
           <div>
             <strong>Next weekend window opens Fri 16:00 ET</strong> (${escHtml(input.live.window.closeDateEt)} to ${escHtml(input.live.window.openDateEt)}, ${input.live.window.durationHours}h${input.live.window.isEarlyClose ? ", 13:00 ET early close" : ""}).
           </div>
-          <span class="metric-sub">${input.lastSync ? `Updated ${escHtml(input.lastSync.finishedAt.slice(0, 16))}Z via cron` : "Awaiting scheduled sync"}</span>
+          <span class="metric-sub">${input.lastSync ? `Updated ${escHtml(formatHumanUtc(input.lastSync.finishedAt))}` : "Awaiting scheduled sync"}</span>
         </div>`;
 
   const emptyStateNotice =
@@ -253,27 +287,8 @@ export function renderDashboardPage(input: DashboardRenderInput): string {
       return `<tr>
         <td><a href="/stocks/${encodeURIComponent(s.symbol)}" class="mono" style="font-weight:700;">${escHtml(s.symbol)}</a> <span class="metric-sub">${escHtml(s.underlying)}</span></td>
         <td>${escHtml(s.issuer)}${liqWarnBadge}</td>
-        <td class="num">${fmtUsd(s.latestLiquidityUsd, true)}</td>
+        <td class="num">${s.latestLiquidityUsd != null ? fmtUsd(s.latestLiquidityUsd, true) : '<span class="metric-sub">Not reported</span>'}</td>
         <td>${sampleBadge}</td>
-        <td class="num">${fmtPct(s.directionHitRate, 1, false)}</td>
-        <td class="num">${fmtPct(s.impliedMaePct, 2, false)}</td>
-        <td class="num">${fmtPct(s.zeroBaselineMaePct, 2, false)}</td>
-        <td class="num ${diffClass}">${fmtPct(s.maeEdgePct, 2, true)}</td>
-      </tr>`;
-    })
-    .join("");
-
-  const issuerRows = issuerPairs
-    .flatMap((pair) => [pair.xstocks, pair.ondo])
-    .filter((s): s is NonNullable<typeof s> => Boolean(s))
-    .map((s) => {
-      const diffClass = s.maeEdgePct == null ? "" : s.maeEdgePct > 0 ? "pos" : "neg";
-      return `<tr>
-        <td><a href="/stocks/${encodeURIComponent(s.symbol)}" class="mono" style="font-weight:700;">${escHtml(s.symbol)}</a></td>
-        <td>${escHtml(s.underlying)}</td>
-        <td>${escHtml(s.issuer)} (${escHtml(s.spec.dexId)})</td>
-        <td class="num">${fmtUsd(s.latestLiquidityUsd, true)}</td>
-        <td class="num">${s.sampleCount}</td>
         <td class="num">${fmtPct(s.directionHitRate, 1, false)}</td>
         <td class="num">${fmtPct(s.impliedMaePct, 2, false)}</td>
         <td class="num">${fmtPct(s.zeroBaselineMaePct, 2, false)}</td>
@@ -363,31 +378,6 @@ export function renderDashboardPage(input: DashboardRenderInput): string {
         <span>Zero lookahead past ${escHtml(SHORT_CP_NAMES[input.activeCheckpoint])} · Data by CoinGecko API</span>
       </div>
     </div>
-
-    <h2>Cross-Issuer Comparison (Raydium AMM vs. Manifest CLOB)</h2>
-    <p class="metric-sub" style="margin-bottom:10px;">
-      Comparing deep xStocks pools on Raydium against thin Ondo pools on Manifest for TSLA and NVDA shows how liquidity governs weekend price discovery.
-    </p>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Token</th>
-            <th>Stock</th>
-            <th>Issuer / Venue</th>
-            <th class="num">Pool Depth</th>
-            <th class="num">Weekends</th>
-            <th class="num">Direction Right</th>
-            <th class="num">Solana Avg Miss</th>
-            <th class="num">"No Change" Miss</th>
-            <th class="num">Better Than "No Change" By</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${issuerRows}
-        </tbody>
-      </table>
-    </div>
   `;
 
   return renderPageShell({
@@ -476,7 +466,7 @@ export function renderLiveTapePage(live: LiveTapeSnapshot): string {
         <td class="num">${fmtUsd(r.liveImpliedOpen)}</td>
         <td class="num ${gapClass}">${fmtPct(r.liveImpliedGapPct, 2, true)}</td>
         <td class="num">${fmtUsd(r.weekendVolumeUsd, true)}</td>
-        <td class="num">${fmtUsd(r.liquidityUsd, true)}</td>
+        <td class="num">${r.liquidityUsd != null ? fmtUsd(r.liquidityUsd, true) : '<span class="metric-sub">Not reported</span>'}</td>
         <td>${warnBadge}</td>
         <td>${renderSparklineSvg(r)}</td>
       </tr>`;
@@ -492,7 +482,7 @@ export function renderLiveTapePage(live: LiveTapeSnapshot): string {
     <div>
       <h1>Live Weekend Tape</h1>
       <p class="lead">
-        ${modePill} · Upcoming/Current Window: <span class="mono">${escHtml(live.window.closeDateEt)}</span> to <span class="mono">${escHtml(live.window.openDateEt)}</span> (${live.window.durationHours}h). Snapshot: <span class="mono">${escHtml(live.nowUtcIso.slice(0, 19))}Z</span>.
+        ${modePill} · Upcoming/Current Window: <span class="mono">${escHtml(live.window.closeDateEt)}</span> to <span class="mono">${escHtml(live.window.openDateEt)}</span> (${live.window.durationHours}h). Updated ${escHtml(formatHumanUtc(live.nowUtcIso))}.
       </p>
     </div>
 

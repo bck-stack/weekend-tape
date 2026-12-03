@@ -1,6 +1,6 @@
 import type { MondayNoteMetrics } from "../notes/mondayNote.js";
 import type { StoredMondayNote } from "../storage/tapeStore.js";
-import { escHtml, fmtPct, fmtUsd, renderPageShell } from "./layout.js";
+import { escHtml, fmtPct, fmtUsd, formatHumanUtc, renderPageShell } from "./layout.js";
 
 function renderMarkdownParagraphs(markdown: string): string {
   const inlineBold = (s: string) => escHtml(s).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
@@ -106,10 +106,10 @@ export function renderSingleNotePage(note: StoredMondayNote): string {
   const svgUrl = `/notes/${encodeURIComponent(note.windowId)}/card.svg`;
 
   const bodyHtml = `
-    <div style="margin-bottom:10px;"><a href="/notes">&lt;- All Monday Notes</a></div>
+    <div style="margin-bottom:10px;"><a href="/notes">&larr; All Monday Notes</a></div>
     <h1>${escHtml(note.title)}</h1>
     <p class="lead">
-      Published: <span class="mono">${escHtml(note.createdAt.slice(0, 19))}Z</span> · Deterministic Data Report · Window Duration: ${m.durationHours}h
+      Published ${escHtml(formatHumanUtc(note.createdAt))} · Deterministic Data Report · Window Duration: ${m.durationHours}h
     </p>
 
     <div class="grid-cards">

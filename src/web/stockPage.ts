@@ -149,13 +149,20 @@ export function renderStockDetailPage(input: {
     </tr>`;
   }).join("");
 
+  const siblingHasEnoughData = Boolean(
+    sibling && summary.sampleCount >= 4 && sibling.summary.sampleCount >= 4
+  );
   const siblingBanner = sibling
-    ? `<div class="banner">
-        <div>
-          <strong>Cross-Issuer Comparison:</strong> Compare <span class="mono">${escHtml(spec.symbol)}</span> (${escHtml(spec.issuer)}) against <a href="/stocks/${encodeURIComponent(sibling.spec.symbol)}" class="mono" style="font-weight:700;">${escHtml(sibling.spec.symbol)}</a> (${escHtml(sibling.spec.issuer)}, ${escHtml(sibling.spec.dexId)}, ${fmtUsd(sibling.summary.latestLiquidityUsd, true)} pool depth).
-        </div>
-        <a href="/stocks/${encodeURIComponent(sibling.spec.symbol)}" class="nav-link">Inspect ${escHtml(sibling.spec.symbol)} -&gt;</a>
-      </div>`
+    ? siblingHasEnoughData
+      ? `<div class="banner">
+          <div>
+            <strong>Cross-Issuer Comparison:</strong> Compare <span class="mono">${escHtml(spec.symbol)}</span> (${escHtml(spec.issuer)}) against <a href="/stocks/${encodeURIComponent(sibling.spec.symbol)}" class="mono" style="font-weight:700;">${escHtml(sibling.spec.symbol)}</a> (${escHtml(sibling.spec.issuer)}, ${escHtml(sibling.spec.dexId)}${sibling.summary.latestLiquidityUsd != null ? `, ${fmtUsd(sibling.summary.latestLiquidityUsd, true)} pool depth` : ""}).
+          </div>
+          <a href="/stocks/${encodeURIComponent(sibling.spec.symbol)}" class="nav-link">Inspect ${escHtml(sibling.spec.symbol)} &rarr;</a>
+        </div>`
+      : `<p class="metric-sub" style="margin:6px 0 14px;">
+          Note: <a href="/stocks/${encodeURIComponent(sibling.spec.symbol)}" class="mono">${escHtml(sibling.spec.symbol)}</a> (${escHtml(sibling.spec.issuer)}, ${escHtml(sibling.spec.dexId)}) currently has ${sibling.summary.sampleCount} completed weekend(s); side-by-side issuer comparison is shown once both tracks have &ge;4 weekends.
+        </p>`
     : "";
 
   const sampleNotice = !summary.hasMinimumSample
@@ -206,21 +213,26 @@ export function renderStockDetailPage(input: {
     })
     .join("");
 
-  const liquidityRows = liqProfile.impacts
-    .map(
-      (imp) => `<tr>
-        <td class="mono"><strong>${fmtUsd(imp.orderSizeUsd, true)} Order</strong></td>
-        <td class="num">${imp.buyImpactPct != null ? fmtPct(imp.buyImpactPct, 2, false) : "N/A (CLOB / sparse)"}</td>
-        <td class="num">${imp.sellImpactPct != null ? fmtPct(imp.sellImpactPct, 2, false) : "N/A (CLOB / sparse)"}</td>
-      </tr>`
-    )
-    .join("");
+  const liquidityRows =
+    liqProfile.liquidityUsd == null
+      ? `<tr>
+          <td colspan="3" class="metric-sub">Trade-impact estimates require reported AMM reserve depth; CoinGecko does not report reserve depth for this order-book venue.</td>
+        </tr>`
+      : liqProfile.impacts
+          .map(
+            (imp) => `<tr>
+              <td class="mono"><strong>${fmtUsd(imp.orderSizeUsd, true)} Order</strong></td>
+              <td class="num">${imp.buyImpactPct != null ? fmtPct(imp.buyImpactPct, 2, false) : "Not reported"}</td>
+              <td class="num">${imp.sellImpactPct != null ? fmtPct(imp.sellImpactPct, 2, false) : "Not reported"}</td>
+            </tr>`
+          )
+          .join("");
 
   const bodyHtml = `
-    <div style="margin-bottom:10px;"><a href="/">&lt;- Back to Leaderboard</a></div>
+    <div style="margin-bottom:10px;"><a href="/">&larr; Back to Leaderboard</a></div>
     <h1>${escHtml(spec.symbol)} — ${escHtml(spec.companyName)} (${escHtml(spec.underlying)})</h1>
     <p class="lead">
-      Issuer: <strong>${escHtml(spec.issuer)}</strong> · Venue: <span class="mono">${escHtml(spec.dexId)}</span> · Mint: <span class="mono">${escHtml(spec.mint)}</span> · Pool: <span class="mono">${escHtml(spec.poolAddress)}</span>
+      Issuer: <strong>${escHtml(spec.issuer)}</strong> · Venue: <span class="mono">${escHtml(spec.dexId)}</span>
     </p>
     ${sampleNotice}
     ${siblingBanner}
@@ -239,11 +251,11 @@ export function renderStockDetailPage(input: {
       <div class="card">
         <div class="metric-label">Better Than "No Change" By</div>
         <div class="metric-val ${edgeClass}">${fmtPct(summary.maeEdgePct, 2, true)}</div>
-        <div class="metric-sub">Avg Fri basis: ${fmtPct(summary.avgFridayPremiumPct, 2, true)}</div>
+        <div class="metric-sub">Positive means closer than guessing 0%</div>
       </div>
       <div class="card">
         <div class="metric-label">Pool Depth &amp; Weekend Vol</div>
-        <div class="metric-val">${fmtUsd(summary.latestLiquidityUsd, true)}</div>
+        <div class="metric-val">${summary.latestLiquidityUsd != null ? fmtUsd(summary.latestLiquidityUsd, true) : "Not reported"}</div>
         <div class="metric-sub">Avg weekend volume: ${fmtUsd(summary.avgWeekendVolumeUsd, true)}</div>
       </div>
     </section>
@@ -273,7 +285,7 @@ export function renderStockDetailPage(input: {
         <strong>${escHtml(liqProfile.warningText)}</strong>
         <div class="metric-sub" style="margin-top:4px;">${escHtml(liqProfile.sourceNote)} · Data by CoinGecko API</div>
       </div>
-      <span class="mono" style="font-weight:700;">Pool: ${fmtUsd(liqProfile.liquidityUsd, true)}</span>
+      <span class="mono" style="font-weight:700;">${liqProfile.liquidityUsd != null ? `Pool: ${fmtUsd(liqProfile.liquidityUsd, true)}` : "Reserve depth not reported"}</span>
     </div>
     <div class="table-wrap">
       <table>
@@ -327,9 +339,15 @@ export function renderStockDetailPage(input: {
     </div>
 
     <div class="card">
-      <h3>Statistical Detail</h3>
+      <h3>Details</h3>
+      <p class="metric-sub" style="margin:0 0 6px;">
+        <strong>Average Friday closing gap (basis):</strong> <strong class="mono">${fmtPct(summary.avgFridayPremiumPct, 2, true)}</strong> — average Friday token-to-stock difference, subtracted from weekend moves so steady token premiums are not mistaken for Monday news.
+      </p>
+      <p class="metric-sub" style="margin:0 0 6px;">
+        <strong>Contract addresses:</strong> Mint: <span class="mono">${escHtml(spec.mint)}</span> · Pool: <span class="mono">${escHtml(spec.poolAddress)}</span>
+      </p>
       <p class="metric-sub" style="margin:0;">
-        Correlation (Pearson r at active checkpoint): <strong class="mono">${fmtNum(summary.pearsonR, 2)}</strong> · Direction hits when using last hourly trade instead of 4h average: <strong class="mono">${fmtPct(summary.lastTradeHitRate, 1, false)}</strong>.
+        <strong>Statistical detail:</strong> Correlation (Pearson r at active checkpoint): <strong class="mono">${fmtNum(summary.pearsonR, 2)}</strong> · Direction hits when using last hourly trade instead of 4h average: <strong class="mono">${fmtPct(summary.lastTradeHitRate, 1, false)}</strong>.
       </p>
     </div>
   `;
