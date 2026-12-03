@@ -1,4 +1,5 @@
 import { formatUtcMsToEtDate } from "./calendar.js";
+import { captureError } from "../observability.js";
 
 export interface EquityDailyBar {
   symbol: string;
@@ -70,6 +71,7 @@ export class YahooFinanceClient {
         const json = (await res.json()) as YahooChartPayload;
         return parseYahooChartResponse(symbol, json);
       } catch (err) {
+        captureError(err, "market/yahoo.ts:72", "warning");
         lastError = err;
         if (attempt === 2) break;
         await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));

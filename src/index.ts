@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/cloudflare";
 import { CoinGeckoClient, type CoinGeckoMode } from "./coingecko/client.js";
 import { NYSE_CALENDAR_SOURCE_URL } from "./market/calendar.js";
 import { YahooFinanceClient } from "./market/yahoo.js";
@@ -25,8 +26,11 @@ import { renderPageShell } from "./web/layout.js";
 import { renderNotesArchivePage, renderSingleNotePage } from "./web/notesPage.js";
 import { renderOvernightPage } from "./web/overnightPage.js";
 import { renderStockDetailPage } from "./web/stockPage.js";
+import { captureError, reportResponse, sentryOptions } from "./observability.js";
 
 export interface Env {
+  SENTRY_DSN?: string;
+  SENTRY_ENVIRONMENT?: string;
   TAPE_DB?: D1Database;
   COINGECKO_API_KEY?: string;
   COINGECKO_API_MODE?: string;
@@ -77,7 +81,8 @@ export async function runScheduledSync(env: Env, full = false) {
   });
   try {
     await generateAndStoreMondayNote({ store });
-  } catch {
+  } catch (caught) {
+    captureError(caught, "index.ts:80", "warning");
     // No completed windows available yet; skip auto-note cleanly
   }
   return run;
@@ -268,6 +273,7 @@ export async function handleRequest(
       const note = await generateAndStoreMondayNote({ store, windowId });
       return Response.json({ ok: true, note });
     } catch (err) {
+      captureError(err, "index.ts:270", "warning");
       return Response.json(
         { ok: false, error: err instanceof Error ? err.message : String(err) },
         { status: 400 }
@@ -294,7 +300,8 @@ export async function handleRequest(
     if (!note) {
       try {
         note = await generateAndStoreMondayNote({ store, windowId: id });
-      } catch {
+      } catch (caught) {
+        captureError(caught, "index.ts:297", "warning");
         return new Response("Share card not found", { status: 404 });
       }
     }
@@ -315,7 +322,8 @@ export async function handleRequest(
     if (!note) {
       try {
         note = await generateAndStoreMondayNote({ store, windowId: id });
-      } catch {
+      } catch (caught) {
+        captureError(caught, "index.ts:318", "warning");
         return new Response("Share card not found", { status: 404 });
       }
     }
@@ -331,7 +339,8 @@ export async function handleRequest(
     if (!note) {
       try {
         note = await generateAndStoreMondayNote({ store, windowId: id });
-      } catch {
+      } catch (caught) {
+        captureError(caught, "index.ts:334", "warning");
         return new Response("Monday note not found", { status: 404 });
       }
     }
@@ -427,11 +436,11 @@ export async function handleRequest(
   return new Response("Not found", { status: 404 });
 }
 
-export default {
-  fetch(request: Request, env: Env): Promise<Response> {
-    return handleRequest(request, env);
+export default Sentry.withSentry((env: Env) => sentryOptions(env, "weekend-tape@0.1.0"), {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    return reportResponse(request, await handleRequest(request, env));
   },
   async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
     await runScheduledSync(env, false);
   },
-};
+} satisfies ExportedHandler<Env>);

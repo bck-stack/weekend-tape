@@ -1,4 +1,5 @@
 import type { CoinGeckoClient, PoolSnapshot } from "../coingecko/client.js";
+import { captureError } from "../observability.js";
 
 export type TokenIssuer = "xStocks" | "Ondo";
 export type UniverseTier = "primary" | "issuer_comparison";
@@ -222,6 +223,7 @@ export async function fetchLiveUniverseSnapshots(
       const livePool = await client.getPoolInfo(spec.poolAddress);
       out.push({ spec, livePool });
     } catch (err) {
+      captureError(err, "universe/tokens.ts:224", "warning");
       out.push({
         spec,
         livePool: null,

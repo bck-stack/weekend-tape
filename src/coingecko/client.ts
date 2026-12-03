@@ -1,3 +1,4 @@
+import { captureError } from "../observability.js";
 export type CoinGeckoMode = "pro" | "x402" | "public";
 
 export const USDC_SOLANA_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -161,6 +162,7 @@ export class CoinGeckoClient {
         }
         return (await res.json()) as T;
       } catch (err) {
+        captureError(err, "coingecko/client.ts:163", "warning");
         lastError = err;
         if (attempt === attempts - 1) break;
         await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));

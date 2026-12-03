@@ -28,6 +28,7 @@ import {
   type TapeStore,
 } from "../storage/tapeStore.js";
 import { TOKEN_UNIVERSE, type StockTokenSpec } from "../universe/tokens.js";
+import { captureError } from "../observability.js";
 
 export interface SyncUniverseOptions {
   store: TapeStore;
@@ -94,6 +95,7 @@ export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<Sy
       await opts.store.upsertEquityBars(underlying, bars);
       equityByUnderlying.set(underlying, bars);
     } catch (err) {
+      captureError(err, "sync/backfill.ts:96", "warning");
       errors.push(`yahoo:${underlying}: ${err instanceof Error ? err.message : String(err)}`);
       const cached = await opts.store.getEquityBars(underlying);
       equityByUnderlying.set(underlying, cached);
@@ -128,7 +130,8 @@ export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<Sy
           const pools = await opts.coingecko.getTokenPools(spec.mint);
           const bestPool = selectDeepestStablecoinPool(pools, spec.mint);
           if (bestPool) activePoolAddress = bestPool.address;
-        } catch {
+        } catch (caught) {
+          captureError(caught, "sync/backfill.ts:131", "warning");
           // Ignore when mock fetch or API doesn't expose /tokens/:mint/pools
         }
       }
@@ -152,6 +155,7 @@ export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<Sy
         updatedAt: pool.fetchedAt,
       });
     } catch (err) {
+      captureError(err, "sync/backfill.ts:154", "warning");
       errors.push(`pool:${spec.symbol}: ${err instanceof Error ? err.message : String(err)}`);
     }
 
@@ -172,6 +176,7 @@ export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<Sy
       }
       tokensSynced += 1;
     } catch (err) {
+      captureError(err, "sync/backfill.ts:174", "warning");
       errors.push(`ohlcv:${spec.symbol}: ${err instanceof Error ? err.message : String(err)}`);
     }
 
