@@ -65,13 +65,14 @@ describe("Overnight, events, embed and Monday thread features", () => {
     expect(apiJson.totalNights).toBe(study.totalNights);
   });
 
-  it("computes real 5-minute reaction speeds across 5 scheduled events and serves /events", async () => {
+  it("computes real 5-minute reaction speeds across 4 out-of-session events and serves /events", async () => {
     const events = getAnalyzedNewsEvents();
-    expect(events.length).toBe(5);
+    expect(events.length).toBe(4);
+    expect(events.some((e) => e.id === "fomc_oct_2026")).toBe(false);
 
-    const fomc = events.find((e) => e.id === "fomc_oct_2026")!;
-    expect(fomc.minutesTo50Pct).toBe(30);
-    expect(fomc.minutesTo80Pct).toBe(30);
+    const nfp = events.find((e) => e.id === "nfp_nov_2026")!;
+    expect(nfp.minutesTo50Pct).toBe(80);
+    expect(nfp.minutesTo80Pct).toBe(80);
 
     const tsla = events.find((e) => e.id === "tsla_q3_2026")!;
     expect(tsla.minutesTo50Pct).toBe(70);
@@ -81,13 +82,14 @@ describe("Overnight, events, embed and Monday thread features", () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain("How Fast Does Solana Price Wall Street News?");
-    expect(html).toContain("Federal Reserve FOMC Decision");
+    expect(html).toContain("US Nonfarm Payrolls");
+    expect(html).toContain("single 5-minute candle crossed both thresholds");
     expect(html).toContain("Data by CoinGecko API");
 
     const api = await handleRequest(new Request("http://localhost/api/events"), {}, new MemoryTapeStore());
     expect(api.status).toBe(200);
     const json = (await api.json()) as { count: number };
-    expect(json.count).toBe(5);
+    expect(json.count).toBe(4);
   });
 
   it("serves embeddable /embed/:symbol cards and /widget.js script", async () => {

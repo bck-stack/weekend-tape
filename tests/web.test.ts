@@ -7,6 +7,7 @@ import { YahooFinanceClient } from "../src/market/yahoo.js";
 import { MemoryTapeStore } from "../src/storage/tapeStore.js";
 import { syncUniverseHistory } from "../src/sync/backfill.js";
 import { getTokenBySymbol } from "../src/universe/tokens.js";
+import { formatHumanUtc } from "../src/web/layout.js";
 
 function loadFixtureBody(name: string): unknown {
   const raw = readFileSync(resolve(process.cwd(), "fixtures", name), "utf8");
@@ -88,7 +89,8 @@ describe("Weekend Tape HTML dashboard, plain language & admin routes", () => {
     expect(dashHtml).toContain("Weekends are shared across stocks");
     expect(dashHtml).toContain("Accuracy Leaderboard by Token (Mon 04:00 ET)");
     expect(dashHtml).toContain("TSLAx");
-    expect(dashHtml).toContain("TSLAon");
+    expect(dashHtml).toContain("hero-ladder-mobile");
+    expect(dashHtml).not.toContain("Cross-Issuer Comparison (Raydium AMM vs. Manifest CLOB)");
     expect(dashHtml).toContain("Data by CoinGecko API");
     expect(dashHtml).toContain('property="og:image"');
 
@@ -109,6 +111,8 @@ describe("Weekend Tape HTML dashboard, plain language & admin routes", () => {
     const stockRes = await handleRequest(new Request("http://localhost/stocks/TSLAx"), {}, store);
     expect(stockRes.status).toBe(200);
     const stockHtml = await stockRes.text();
+    expect(stockHtml).toContain("&larr; Back to Leaderboard");
+    expect(stockHtml).toContain("side-by-side issuer comparison is shown once both tracks have");
     expect(stockHtml).toContain("Weekend Liquidity &amp; Order Impact");
     expect(stockHtml).toContain("$1.0K Order");
     expect(stockHtml).toContain("$10.0K Order");
@@ -117,10 +121,19 @@ describe("Weekend Tape HTML dashboard, plain language & admin routes", () => {
     expect(stockHtml).toContain("Sun 18:00");
     expect(stockHtml).toContain("Mon 04:00");
     expect(stockHtml).toContain("Mon 09:30");
-    expect(stockHtml).toContain("Statistical Detail");
+    expect(stockHtml).toContain("<h3>Details</h3>");
+    expect(stockHtml).toContain("Contract addresses:");
     expect(stockHtml).toContain("Pearson r");
 
     const missingRes = await handleRequest(new Request("http://localhost/stocks/NONEXISTENT"), {}, store);
     expect(missingRes.status).toBe(404);
+
+    // Checks: human UTC dates & no "N/A pool depth" on CLOB sparse pages
+    expect(formatHumanUtc("2026-12-02T19:24:00Z")).toBe("2 Dec, 19:24 UTC");
+    const sparseStockRes = await handleRequest(new Request("http://localhost/stocks/TSLAon"), {}, store);
+    expect(sparseStockRes.status).toBe(200);
+    const sparseHtml = await sparseStockRes.text();
+    expect(sparseHtml).not.toContain("Pool: N/A");
+    expect(sparseHtml).not.toContain("N/A (CLOB / sparse)");
   });
 });
