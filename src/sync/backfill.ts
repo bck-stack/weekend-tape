@@ -69,6 +69,9 @@ export interface LiveTapeSnapshot {
   lastCompletedObservations: WeekendGapObservation[];
 }
 
+const RECENT_WINDOW_LOOKBACK_MS = 16 * 86_400_000;
+const LIVE_CANDLE_LOOKBACK_SEC = 8 * 86_400;
+
 export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<SyncRunRecord> {
   const startedAt = new Date(opts.nowMs ?? Date.now()).toISOString();
   const tokens = opts.tokens ?? TOKEN_UNIVERSE;
@@ -91,7 +94,8 @@ export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<Sy
 
   for (const underlying of uniqueUnderlyings) {
     try {
-      const bars = await opts.yahoo.getDailyHistory(underlying, "6mo");
+      // A full sync rebuilds six months of history; the 15-minute refresh only needs recent bars.
+      const bars = await opts.yahoo.getDailyHistory(underlying, opts.full ? "6mo" : "3mo");
       await opts.store.upsertEquityBars(underlying, bars);
       equityByUnderlying.set(underlying, bars);
     } catch (err) {
@@ -112,7 +116,18 @@ export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<Sy
       minDateEt = bars[0].dateEt;
     }
   }
-  const windows = buildWeekendWindows(minDateEt, todayEt);
+  const allWindows = buildWeekendWindows(minDateEt, todayEt);
+  // Past weekends never change once both their Friday close and Monday open are stored, so the
+  // 15-minute refresh re-scores only the weekends that ended in the last 16 days (plus the live one).
+  const nowMs = opts.nowMs ?? Date.now();
+  const windows = opts.full
+    ? allWindows
+    : allWindows.filter((w) => w.closeUtcMs >= nowMs - RECENT_WINDOW_LOOKBACK_MS);
+  // Candles from a day before the earliest re-scored Friday close cover the Friday basis candle.
+  const candleSinceSec =
+    opts.full || windows.length === 0
+      ? 0
+      : Math.floor(Math.min(...windows.map((w) => w.closeUtcMs)) / 1000) - 86_400;
 
   let tokensSynced = 0;
   let gapsComputed = 0;
@@ -181,7 +196,7 @@ export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<Sy
     }
 
     const stockBars = equityByUnderlying.get(spec.underlying) ?? [];
-    const allCandles = await opts.store.getTokenOhlcv(spec.symbol);
+    const allCandles = windows.length > 0 ? await opts.store.getTokenOhlcv(spec.symbol, candleSinceSec) : [];
     if (stockBars.length > 0 && allCandles.length > 0) {
       for (const checkpoint of CHECKPOINT_IDS) {
         const computed = evaluateWeekendWindows(windows, stockBars, allCandles, {
@@ -261,7 +276,8 @@ export async function buildLiveTapeSnapshot(
       equityBars[equityBars.length - 1] ??
       null;
 
-    const candles = await store.getTokenOhlcv(spec.symbol);
+    // The live table needs the Friday close candle and at most the last few days of trading.
+    const candles = await store.getTokenOhlcv(spec.symbol, closeSec - LIVE_CANDLE_LOOKBACK_SEC);
     const friCandle =
       [...candles].reverse().find((c) => c.timestampSec + 3600 <= closeSec) ?? null;
 

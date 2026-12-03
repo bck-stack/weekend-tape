@@ -32,6 +32,16 @@ flowchart LR
 | [`src/notes/mondayNote.ts`](../src/notes/mondayNote.ts) & [`cardPng.ts`](../src/notes/cardPng.ts) | Deterministic Monday Note builder, X thread draft, 1200x630 SVG & `@resvg/resvg-wasm` PNG card renderer |
 | [`src/web/`](../src/web/dashboard.ts) | Server-rendered HTML pages (`/`, `/live`, `/stocks/:symbol`, `/notes`, `/methodology`) with Open Graph image tags |
 
+## Staying inside the Workers CPU budget
+
+The Worker runs on the Cloudflare Free plan, so every request has a small CPU allowance. Three rules keep it there (measured with `wrangler tail` on the live Worker):
+
+- **The 15-minute refresh re-scores only recent weekends.** A weekend's score never changes once its Friday close and Monday open are stored, so the cron re-evaluates the weekends that closed in the last 16 days (plus the live one) and reads candles from a day before the earliest of them. The full six-month rebuild (`POST /api/sync?full=1`) is a one-off backfill.
+- **The live table reads one week of candles, not six months.** It needs only the Friday close candle and the hours since.
+- **Expensive results are computed once and kept in D1** (`computed_cache`, migration `0002`): leaderboard summaries for 30 minutes, the live table for 5 minutes, the overnight study for 3 hours, and each Monday card PNG until the note is rewritten. If the cache cannot be read, the page computes the answer directly.
+
+Measured on the live Worker: cached pages use 6–15 ms of CPU; the first card render about 330 ms, later requests for the same card about 6 ms.
+
 ## HTTP Routes
 
 - `GET /` — "When did Solana know?" hero chart, checkpoint tabs (`Mon 04:00 ET` default), plain-language leaderboard, cross-issuer table

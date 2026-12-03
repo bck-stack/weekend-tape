@@ -79,6 +79,7 @@ export async function runScheduledSync(env: Env, full = false) {
     full,
     preOpenHours,
   });
+  if (full) await clearComputedCache(env.TAPE_DB);
   try {
     await generateAndStoreMondayNote({ store });
   } catch (caught) {
@@ -86,6 +87,76 @@ export async function runScheduledSync(env: Env, full = false) {
     // No completed windows available yet; skip auto-note cleanly
   }
   return run;
+}
+
+const LEADERBOARD_CACHE_SECONDS = 30 * 60;
+const OVERNIGHT_CACHE_SECONDS = 3 * 60 * 60;
+
+/**
+ * Returns a recently computed result from D1 when one exists, otherwise computes and stores it.
+ * The leaderboard and the overnight study read six months of rows; caching them keeps page views
+ * well inside the Workers CPU budget. Any cache failure falls back to computing the result.
+ */
+export async function cachedResult<T>(
+  db: D1Database | undefined,
+  key: string,
+  ttlSeconds: number,
+  compute: () => Promise<T>,
+  nowMs = Date.now()
+): Promise<T> {
+  if (!db) return compute();
+  try {
+    const row = await db
+      .prepare(`SELECT body, created_at FROM computed_cache WHERE key = ?1`)
+      .bind(key)
+      .first<{ body: string; created_at: number }>();
+    if (row && nowMs - Number(row.created_at) < ttlSeconds * 1000) {
+      return JSON.parse(row.body) as T;
+    }
+  } catch (caught) {
+    captureError(caught, "index.ts:cachedResult:read", "warning");
+  }
+  const value = await compute();
+  try {
+    await db
+      .prepare(`INSERT OR REPLACE INTO computed_cache (key, body, created_at) VALUES (?1, ?2, ?3)`)
+      .bind(key, JSON.stringify(value), nowMs)
+      .run();
+  } catch (caught) {
+    captureError(caught, "index.ts:cachedResult:write", "warning");
+  }
+  return value;
+}
+
+async function clearComputedCache(db: D1Database | undefined): Promise<void> {
+  if (!db) return;
+  try {
+    await db.prepare(`DELETE FROM computed_cache`).run();
+  } catch (caught) {
+    captureError(caught, "index.ts:clearComputedCache", "warning");
+  }
+}
+
+async function loadLeaderboardSummary(env: Env, store: TapeStore, checkpoint: CheckpointId) {
+  return cachedResult(env.TAPE_DB, `leaderboard:v1:${checkpoint}`, LEADERBOARD_CACHE_SECONDS, async () => {
+    const { summaries, checkpointSummaries, cpGaps } = await loadLeaderboardData(store, checkpoint);
+    return { summaries, checkpointSummaries, cpGaps };
+  });
+}
+
+const LIVE_CACHE_SECONDS = 5 * 60;
+const CARD_CACHE_SECONDS = 30 * 24 * 60 * 60;
+
+/** The live table changes only when the 15-minute sync lands, so a five-minute copy is enough. */
+async function loadLiveSnapshot(env: Env, store: TapeStore) {
+  return cachedResult(env.TAPE_DB, "live:v1", LIVE_CACHE_SECONDS, () => buildLiveTapeSnapshot(store));
+}
+
+async function loadOvernightStudy(env: Env, store: TapeStore) {
+  const preOpenHours = Number(env.WEEKEND_WINDOW_HOURS || DEFAULT_PREOPEN_HOURS) || DEFAULT_PREOPEN_HOURS;
+  return cachedResult(env.TAPE_DB, `overnight:v1:h${preOpenHours}`, OVERNIGHT_CACHE_SECONDS, () =>
+    computeOvernightStudyFromStore(store, { preOpenHours })
+  );
 }
 
 async function loadLeaderboardData(store: TapeStore, checkpoint: CheckpointId) {
@@ -163,13 +234,13 @@ export async function handleRequest(
   }
 
   if (url.pathname === "/api/live") {
-    const live = await buildLiveTapeSnapshot(store);
+    const live = await loadLiveSnapshot(env, store);
     return Response.json(live);
   }
 
   if (url.pathname === "/api/leaderboard") {
     const cp = parseCheckpointParam(url.searchParams.get("checkpoint"));
-    const { summaries, checkpointSummaries } = await loadLeaderboardData(store, cp);
+    const { summaries, checkpointSummaries } = await loadLeaderboardSummary(env, store, cp);
     return Response.json({
       ok: true,
       checkpoint: cp,
@@ -206,8 +277,8 @@ export async function handleRequest(
   if (url.pathname === "/") {
     const cp = parseCheckpointParam(url.searchParams.get("checkpoint"));
     const [{ summaries, checkpointSummaries, cpGaps }, live, runs, notes] = await Promise.all([
-      loadLeaderboardData(store, cp),
-      buildLiveTapeSnapshot(store),
+      loadLeaderboardSummary(env, store, cp),
+      loadLiveSnapshot(env, store),
       store.listSyncRuns(1),
       store.listMondayNotes(),
     ]);
@@ -226,7 +297,7 @@ export async function handleRequest(
   }
 
   if (url.pathname === "/live") {
-    const live = await buildLiveTapeSnapshot(store);
+    const live = await loadLiveSnapshot(env, store);
     return new Response(renderLiveTapePage(live), {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" },
@@ -305,8 +376,16 @@ export async function handleRequest(
         return new Response("Share card not found", { status: 404 });
       }
     }
-    const pngBytes = await renderSvgToPng(renderMondayShareCardSvg(note));
-    return new Response(Buffer.from(pngBytes), {
+    // Rasterising the card is the most CPU-heavy thing the Worker does, so each note's PNG is
+    // rendered once and served from D1 afterwards (the key changes whenever the note is rewritten).
+    const cardNote = note;
+    const pngBase64 = await cachedResult(
+      env.TAPE_DB,
+      `card:v1:${cardNote.windowId}:${cardNote.createdAt}`,
+      CARD_CACHE_SECONDS,
+      async () => Buffer.from(await renderSvgToPng(renderMondayShareCardSvg(cardNote))).toString("base64")
+    );
+    return new Response(Buffer.from(pngBase64, "base64"), {
       status: 200,
       headers: {
         "content-type": "image/png",
@@ -358,8 +437,7 @@ export async function handleRequest(
   }
 
   if (url.pathname === "/overnight") {
-    const preOpenHours = Number(env.WEEKEND_WINDOW_HOURS || DEFAULT_PREOPEN_HOURS) || DEFAULT_PREOPEN_HOURS;
-    const study = await computeOvernightStudyFromStore(store, { preOpenHours });
+    const study = await loadOvernightStudy(env, store);
     return new Response(renderOvernightPage(study), {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" },
@@ -367,8 +445,7 @@ export async function handleRequest(
   }
 
   if (url.pathname === "/api/overnight") {
-    const preOpenHours = Number(env.WEEKEND_WINDOW_HOURS || DEFAULT_PREOPEN_HOURS) || DEFAULT_PREOPEN_HOURS;
-    const study = await computeOvernightStudyFromStore(store, { preOpenHours });
+    const study = await loadOvernightStudy(env, store);
     return Response.json({ ok: true, ...study });
   }
 
@@ -406,7 +483,7 @@ export async function handleRequest(
       return new Response("Unknown token symbol", { status: 404 });
     }
     const theme = url.searchParams.get("theme") === "dark" ? "dark" : "light";
-    const live = await buildLiveTapeSnapshot(store);
+    const live = await loadLiveSnapshot(env, store);
     const liveRow = live.rows.find((r) => r.symbol === spec.symbol) ?? null;
     const latestGap =
       live.lastCompletedObservations.find(
