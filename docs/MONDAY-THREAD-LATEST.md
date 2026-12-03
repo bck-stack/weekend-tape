@@ -15,6 +15,6 @@ Prepared from local D1 verified data, to post alongside the generated 1200x630 P
   > Mon 09:30 ET: 82.2% right (0.74% avg miss) vs "no change" guess 1.92%
 
 - **Post 3/3:**
-  > Explore every token's weekend slippage, 68 weekday overnights (`/overnight`), and 5-minute earnings/FOMC/CPI reaction charts (`/events`) in Weekend Tape.
+  > Explore every token's weekend slippage, 68 weekday overnights (`/overnight`), and 5-minute earnings/Jobs/CPI reaction charts (`/events`) in Weekend Tape.
   >
   > Data by @coingecko_api · Built on @solana with @superteam

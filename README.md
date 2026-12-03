@@ -66,11 +66,11 @@ All verified mint addresses and pool addresses are cataloged in [`docs/UNIVERSE.
 
 ## Features
 
-- **When Did Solana Know? Hero & Checkpoint Leaderboard (`/`):** 4-checkpoint ladder SVG with a 50% coin-flip line, Wilson 95% intervals, checkpoint tabs (`Mon 04:00 ET` default), cross-issuer comparison, and plain-language metrics.
-- **Per-Stock Deep-Dive & Weekend Liquidity (`/stocks/:symbol`):** Checkpoint-by-checkpoint accuracy breakdown, weekend-by-weekend gap history SVG, sibling issuer comparison, and `$1,000` / `$10,000` weekend order price-impact estimates.
+- **When Did Solana Know? Hero & Checkpoint Leaderboard (`/`):** 4-checkpoint ladder SVG (with dedicated 375px mobile card layout) and 50% coin-flip line, Wilson 95% intervals, checkpoint tabs (`Mon 04:00 ET` default), and plain-language metrics.
+- **Per-Stock Deep-Dive & Weekend Liquidity (`/stocks/:symbol`):** Checkpoint-by-checkpoint accuracy breakdown, weekend-by-weekend gap history SVG, short sibling issuer sample note (comparison shown once both issuers reach ≥4 weekends), and `$1,000` / `$10,000` weekend order price-impact estimates.
 - **Live Weekend Tape (`/live`):** Real-time Solana implied gaps during market closures, or a recap of last weekend alongside upcoming Friday open timing during regular US hours.
 - **Every Night Overnight Study (`/overnight`, `/api/overnight`):** Applies the exact basis-adjusted zero-lookahead method across `68` weekday overnight closures (`574` primary pairs — nearly `4x` more data points than weekends).
-- **News-Moment Reaction Speed (`/events`, `/api/events`, [`docs/EVENTS.md`](docs/EVENTS.md)):** Tracks real 5-minute CoinGecko prices around FOMC, Jobs, CPI, Tesla Q3, and NVIDIA Q3 catalysts to measure minutes to 50% and 80% repricing.
+- **News-Moment Reaction Speed (`/events`, `/api/events`, [`docs/EVENTS.md`](docs/EVENTS.md)):** Tracks real 5-minute CoinGecko prices around 4 out-of-session catalysts (Tesla Q3, NVIDIA Q3 FY27, BLS Jobs, BLS CPI) to measure minutes to 50% and 80% repricing (intraday releases such as FOMC at 14:00 ET are excluded).
 - **Embeddable Live Widget (`/embed/:symbol`, `/widget.js`):** Drop-in newsletter `<iframe>` and `<script>` badge showing live implied Monday opens with CoinGecko attribution.
 - **Monday Morning Notes, PNG Cards & Ready Thread (`/notes`, `/notes/:id`, `/notes/:id/card.png`):** Deterministic Monday debriefs, 1200x630 PNG share cards via `@resvg/resvg-wasm`, and pre-formatted `@coingecko_api` / `@superteam` X threads ([latest draft](docs/MONDAY-THREAD-LATEST.md)).
 
@@ -95,6 +95,7 @@ curl -X POST "http://127.0.0.1:8787/api/sync?full=1" -H "x-admin-token: $ADMIN_T
 - **~6 months of hourly Solana history:** CoinGecko Onchain hourly pagination currently yields ~18 distinct weekends per pool (`151`–`152` primary pairs), and weekends are shared market events across stocks rather than independent trials.
 - **Universe size:** Covers the 9 liquid Raydium CLMM xStocks pools (`$310K`–`$2.54M` liquidity) plus 2 sparse Ondo Manifest pools (`NVDAon`, `TSLAon`) for contrast; illiquid meme tickers like `bTSLA` are excluded.
 - **Reserve-based slippage model:** Weekend `$1,000` / `$10,000` order impacts are estimated from CoinGecko `reserve_in_usd` (`L = reserve / 2`) rather than real-time Jupiter CLMM tick routing.
+- **Small event-study sample (`4` catalysts):** The `/events` reaction-speed study covers only `4` out-of-session 2026 catalysts (2 after-hours earnings, 2 pre-market BLS macro releases; intraday releases like FOMC are excluded) and is descriptive rather than statistically powered.
 - **Not investment advice & public URL pending:** Observational study only; production Cloudflare Workers deploy and custom domain are held until final release.
 
 ## Documentation

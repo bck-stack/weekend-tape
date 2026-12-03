@@ -87,7 +87,7 @@ export function renderEventsStudyPage(events: AnalyzedNewsEvent[]): string {
   const bodyHtml = `
     <div>
       <h1>How Fast Does Solana Price Wall Street News?</h1>
-      <p class="lead">Using real 5-minute CoinGecko OHLCV bars around major 2026 earnings, FOMC, Jobs, and CPI releases, we measure how many minutes elapsed before Solana pools priced 50% and 80% of the next US equity open move.</p>
+      <p class="lead">Using real 5-minute CoinGecko OHLCV bars around major 2026 after-hours earnings and pre-market Jobs and CPI releases, we measure how many minutes elapsed before Solana pools priced 50% and 80% of the next regular-session US equity gap.</p>
     </div>
 
     <h2>Reaction Speed Leaderboard (Fastest to Slowest)</h2>
@@ -106,6 +106,9 @@ export function renderEventsStudyPage(events: AnalyzedNewsEvent[]): string {
         <tbody>${leaderboardRows}</tbody>
       </table>
     </div>
+    <p class="metric-sub" style="margin:-10px 0 22px;">
+      <strong>Method notes:</strong> Intraday announcements during regular NYSE trading hours (such as FOMC decisions at 14:00 ET) are excluded because cash equities are open at release time, so "next regular-session gap" does not apply. Where Time to 50% and Time to 80% match (Nov 6 BLS Jobs: 80m / 80m), a single 5-minute candle crossed both thresholds relative to a small +0.25% equity gap. Sample size here is small (${events.length} out-of-session catalysts).
+    </p>
 
     <h2>5-Minute Reaction Charts</h2>
     ${chartsHtml}
