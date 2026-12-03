@@ -229,7 +229,12 @@ export class D1TapeStore implements TapeStore {
          high = excluded.high,
          low = excluded.low,
          close = excluded.close,
-         volume_usd = excluded.volume_usd`
+         volume_usd = excluded.volume_usd
+       WHERE token_ohlcv.open IS NOT excluded.open
+          OR token_ohlcv.high IS NOT excluded.high
+          OR token_ohlcv.low IS NOT excluded.low
+          OR token_ohlcv.close IS NOT excluded.close
+          OR token_ohlcv.volume_usd IS NOT excluded.volume_usd`
     );
     const chunkSize = 50;
     for (let i = 0; i < candles.length; i += chunkSize) {
@@ -277,7 +282,12 @@ export class D1TapeStore implements TapeStore {
          high = excluded.high,
          low = excluded.low,
          close = excluded.close,
-         volume = excluded.volume`
+         volume = excluded.volume
+       WHERE equity_bars.open IS NOT excluded.open
+          OR equity_bars.high IS NOT excluded.high
+          OR equity_bars.low IS NOT excluded.low
+          OR equity_bars.close IS NOT excluded.close
+          OR equity_bars.volume IS NOT excluded.volume`
     );
     const chunkSize = 50;
     for (let i = 0; i < bars.length; i += chunkSize) {
@@ -349,7 +359,16 @@ export class D1TapeStore implements TapeStore {
          pool_liquidity_usd = excluded.pool_liquidity_usd,
          low_liquidity_warning = excluded.low_liquidity_warning,
          data_status = excluded.data_status,
-         updated_at = excluded.updated_at`
+         updated_at = excluded.updated_at
+       WHERE weekend_gaps.data_status IS NOT excluded.data_status
+          OR weekend_gaps.stock_close IS NOT excluded.stock_close
+          OR weekend_gaps.stock_open IS NOT excluded.stock_open
+          OR weekend_gaps.token_fri_close IS NOT excluded.token_fri_close
+          OR weekend_gaps.pre_open_vwap IS NOT excluded.pre_open_vwap
+          OR weekend_gaps.pre_open_volume_usd IS NOT excluded.pre_open_volume_usd
+          OR weekend_gaps.last_trade_price IS NOT excluded.last_trade_price
+          OR weekend_gaps.weekend_volume_usd IS NOT excluded.weekend_volume_usd
+          OR weekend_gaps.weekend_candle_count IS NOT excluded.weekend_candle_count`
     );
     const chunkSize = 25;
     for (let i = 0; i < rows.length; i += chunkSize) {
@@ -480,7 +499,9 @@ export class D1TapeStore implements TapeStore {
            x_thread = excluded.x_thread,
            metrics_json = excluded.metrics_json,
            llm_grounded = excluded.llm_grounded,
-           created_at = excluded.created_at`
+           created_at = excluded.created_at
+         WHERE monday_notes.metrics_json IS NOT excluded.metrics_json
+            OR monday_notes.markdown_body IS NOT excluded.markdown_body`
       )
       .bind(
         note.windowId,
