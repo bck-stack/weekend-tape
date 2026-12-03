@@ -23,11 +23,11 @@ All unit and integration tests run offline against real HTTP 200 OK JSON payload
    curl -X POST "http://127.0.0.1:8787/api/sync?full=1" -H "x-admin-token: $ADMIN_TOKEN"
    curl "http://127.0.0.1:8787/api/leaderboard?checkpoint=sun_pre_futures"
    ```
-   Observed output from our local D1 backfill (`tokensSynced: 11`, `gapsComputed: 1144`, `errors: []`):
-   - `Fri 20:00 ET`: `65.8%` (`100/152`), avg miss `1.78%` vs `"no change"` `1.92%`
-   - `Sun 18:00 ET`: `62.3%` (`94/151`), avg miss `1.70%` vs `"no change"` `1.88%`
-   - `Mon 04:00 ET`: `76.3%` (`116/152`), avg miss `1.33%` vs `"no change"` `1.92%`
-   - `Mon 09:30 ET`: `82.2%` (`125/152`), avg miss `0.74%` vs `"no change"` `1.92%`
+   Observed output of the full backfill run on 3 Dec 2026 13:30 UTC (`tokensSynced: 11`, `gapsComputed: 1144`, `errors: []`), the same rows that the production D1 behind [weekend-tape.bck-stack.workers.dev](https://weekend-tape.bck-stack.workers.dev/api/leaderboard) serves:
+   - `Fri 20:00 ET`: `67.1%` (`102/152`), avg miss `1.79%` vs `"no change"` `1.92%`
+   - `Sun 18:00 ET`: `62.3%` (`94/151`), avg miss `1.71%` vs `"no change"` `1.88%`
+   - `Mon 04:00 ET`: `77.0%` (`117/152`), avg miss `1.33%` vs `"no change"` `1.92%`
+   - `Mon 09:30 ET`: `82.9%` (`126/152`), avg miss `0.74%` vs `"no change"` `1.92%`
 
 2. **Hand-checked `TSLAx` Nov 27–30 weekend & liquidity impact calculations:**
    ```bash

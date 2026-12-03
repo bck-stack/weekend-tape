@@ -6,13 +6,13 @@
 
 - Solana's tokenized US stocks (`TSLAx`, `NVDAx`, `SPYx`, and peers) trade continuously on Raydium while US exchanges are shut (`Fri 16:00 ET -> Mon 09:30 ET`).
 - Weekend Tape measures how accurately those Solana pools price Monday's opening equity gap across four session checkpoints (`Fri 20:00 ET`, `Sun 18:00 ET` before CME futures reopen, `Mon 04:00 ET` before US pre-market, and `Mon 09:30 ET`), stripping out Friday's closing basis and flagging thin pools.
-- Across `18` shared weekends (`11` tracked pools), Solana already pointed the right way `62.3%` before Sunday futures reopened and `76.3%` before US pre-market (`1.33%` avg miss vs `1.92%` for guessing zero gap).
-- **Live link:** pending Cloudflare deploy (runs locally via `wrangler dev` + local D1).
+- Across `18` shared weekends (`11` tracked pools), Solana already pointed the right way `62.3%` before Sunday futures reopened and `77.0%` before US pre-market (`1.33%` avg miss vs `1.92%` for guessing zero gap). Snapshot of 3 Dec 2026; the live site re-scores after every weekend.
+- **Live link:** [weekend-tape.bck-stack.workers.dev](https://weekend-tape.bck-stack.workers.dev) (Cloudflare Worker + D1, refreshed from CoinGecko every 15 minutes).
 - **Demo video:** pending final recording ([3-minute script](docs/DEMO.md)).
 
 ### Try it in 2 minutes
 
-- **Without running code (once live):** Open the live link above, inspect the `"When Did Solana Know?"` four-bar ladder on `/`, switch leaderboard tabs (`Sun 18:00 ET` vs `Mon 04:00 ET`), click `TSLAx` for weekend-by-weekend slippage, and open `/notes` for the Monday scorecard & PNG card.
+- **Without running code:** Open the live link above, inspect the `"When Did Solana Know?"` four-bar ladder on `/`, switch leaderboard tabs (`Sun 18:00 ET` vs `Mon 04:00 ET`), click `TSLAx` for weekend-by-weekend slippage, and open `/notes` for the Monday scorecard & PNG card.
 - **Run offline with recorded fixtures (no API key needed):**
   ```bash
   git clone https://github.com/bck-stack/weekend-tape.git
@@ -22,8 +22,8 @@
   ```
   Expected output summary:
   ```text
-   Test Files  14 passed (14)
-        Tests  116 passed (116)
+   Test Files  15 passed (15)
+        Tests  119 passed (119)
   ```
 - **Run live with your CoinGecko Analyst / Public key:**
   ```bash
@@ -39,10 +39,10 @@ Evaluating tokenized stocks right before `09:30 ET` mixes weekend price discover
 
 | Checkpoint | Direction Right | Solana Avg Miss | "No Change" Guess Miss | Shared Weekends |
 | --- | --- | --- | --- | --- |
-| **Fri 20:00 ET** *(after-hours over)* | **65.8%** (`100/152`) | `1.78%` | `1.92%` | `18` |
-| **Sun 18:00 ET** *(before futures reopen)* | **62.3%** (`94/151`) | `1.70%` | `1.88%` | `18` |
-| **Mon 04:00 ET** *(before pre-market)* | **76.3%** (`116/152`) | `1.33%` | `1.92%` | `18` |
-| **Mon 09:30 ET** *(open; pre-market known)* | **82.2%** (`125/152`) | `0.74%` | `1.92%` | `18` |
+| **Fri 20:00 ET** *(after-hours over)* | **67.1%** (`102/152`) | `1.79%` | `1.92%` | `18` |
+| **Sun 18:00 ET** *(before futures reopen)* | **62.3%** (`94/151`) | `1.71%` | `1.88%` | `18` |
+| **Mon 04:00 ET** *(before pre-market)* | **77.0%** (`117/152`) | `1.33%` | `1.92%` | `18` |
+| **Mon 09:30 ET** *(open; pre-market known)* | **82.9%** (`126/152`) | `0.74%` | `1.92%` | `18` |
 
 *Weekends are shared across stocks, so treat this as 18 shared weekends (with Wilson 95% confidence intervals reported in the UI), not 152 independent tests.*
 
