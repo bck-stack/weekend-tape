@@ -2,6 +2,7 @@ import {
   CHECKPOINT_IDS,
   isBasisPlausible,
   isPoolReserveTrustworthy,
+  LOW_LIQUIDITY_USD_THRESHOLD,
   type CheckpointId,
   type CheckpointSummary,
   type TokenAccuracySummary,
@@ -416,7 +417,7 @@ export function renderLiveTapePage(live: LiveTapeSnapshot): string {
         </div>`
       : `<div class="banner">
           <div>
-            Solana implied gaps adjust live pool prices for Friday's closing basis. Pools under \$200K depth or \$10K weekend turnover show a <strong>Low Liquidity Warning</strong>.
+            Solana implied gaps adjust live pool prices for Friday's closing basis. Pools under \$200K depth show a <strong>Low Liquidity Warning</strong>; deeper pools with under \$10K traded since Friday's close show <strong>Thin weekend trading</strong>, as they all do in the window's first hours.
           </div>
           <span class="metric-sub">Data by CoinGecko API</span>
         </div>`;
@@ -471,9 +472,12 @@ export function renderLiveTapePage(live: LiveTapeSnapshot): string {
         r.liveImpliedGapPct == null ? "" : r.liveImpliedGapPct >= 0 ? "pos" : "neg";
       const warnBadge = !r.priceReliable
         ? `<span class="pill pill-warn" title="${escHtml(r.priceFlagReason ?? "Pool reserve too small or basis beyond ±20%")}">Low Liquidity Warning</span>`
-        : r.lowLiquidityWarning
+        : r.liquidityUsd === null || r.liquidityUsd < LOW_LIQUIDITY_USD_THRESHOLD
           ? `<span class="pill pill-warn">Low Liquidity Warning</span>`
-          : `<span class="pill pill-good">Liquid</span>`;
+          : r.lowLiquidityWarning
+            ? // Deep pool, little traded since Friday's close (always true in the window's first hours).
+              `<span class="pill pill-warn" title="${escHtml(`${fmtUsd(r.weekendVolumeUsd)} traded since Friday's close`)}">Thin weekend trading</span>`
+            : `<span class="pill pill-good">Liquid</span>`;
       const priceAndBasisCells = r.priceReliable
         ? `<td class="num">${fmtUsd(r.tokenPriceUsd)}</td>
         <td class="num">${fmtPct(r.fridayPremiumPct, 2, true)}</td>

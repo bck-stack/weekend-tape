@@ -16,6 +16,6 @@
    - Switch checkpoint tabs on `/` (default **Mon 04:00 ET**) showing plain-language metrics (*Direction Right*, *Solana Average Miss*, *"No Change" Guess Miss*).
    - Click into `/stocks/TSLAx` to show all 4 checkpoints per weekend and **Weekend Liquidity** (`$1,000` and `$10,000` buy/sell price impacts computed from CoinGecko pool reserves).
 3. **1:30–2:15 — Live Tape States (`/live`, `/methodology`)**
-   - Open `/live` showing the outside-weekend state (*"Next weekend window opens Fri 16:00 ET … Below: last weekend, Fri 27 Nov – Mon 30 Nov."*), explicit **Low Liquidity Warning** badges, and "No reliable pool price" for thin Ondo pools.
+   - Open `/live` showing the outside-weekend state (*"Next weekend window opens Fri 16:00 ET … Below: last weekend, Fri 27 Nov – Mon 30 Nov."*), **Low Liquidity Warning** badges for shallow pools (**Thin weekend trading** for deep pools that have barely traded since Friday's close), and "No reliable pool price" for thin Ondo pools.
 4. **2:15–3:00 — Automated Monday Note & 1200x630 PNG Card (`/notes`, `/notes/2026-11-27_to_2026-11-30`)**
    - Open `/notes/2026-11-27_to_2026-11-30` highlighting the weekend ladder summary, 3-post X thread draft, and embedded 1200x630 PNG share card served live at `/notes/2026-11-27_to_2026-11-30/card.png`.
