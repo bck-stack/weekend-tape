@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoinGeckoClient } from "../src/coingecko/client.js";
 import { handleRequest } from "../src/index.js";
 import { YahooFinanceClient } from "../src/market/yahoo.js";
@@ -15,6 +15,12 @@ function loadFixtureBody(name: string): unknown {
 }
 
 describe("Weekend Tape HTML dashboard, plain language & admin routes", () => {
+  // Pages pick their banner from the wall clock (weekday vs. weekend window), so the
+  // weekday assertions below pin the clock instead of failing every Friday evening.
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("renders helpful empty state on / before backfill without public sync buttons", async () => {
     const emptyStore = new MemoryTapeStore();
     const res = await handleRequest(new Request("http://localhost/"), {}, emptyStore);
@@ -54,6 +60,8 @@ describe("Weekend Tape HTML dashboard, plain language & admin routes", () => {
   });
 
   it("uses plain language (no MAE/Pearson/Edge on /), shows ladder hero, checkpoint tabs, and liquidity impacts", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-02T18:00:00Z")); // Wednesday, market open
     const tslaxSpec = getTokenBySymbol("TSLAx")!;
     const store = new MemoryTapeStore();
     await syncUniverseHistory({
