@@ -23,7 +23,7 @@
   Expected output summary:
   ```text
    Test Files  17 passed (17)
-        Tests  126 passed (126)
+        Tests  127 passed (127)
   ```
 - **Run live with your CoinGecko Analyst / Public key:**
   ```bash

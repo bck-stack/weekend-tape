@@ -33,4 +33,12 @@ describe("404 pages, favicon and robots.txt", () => {
     const robots = await handleRequest(new Request("http://localhost/robots.txt"), {}, store);
     expect(await robots.text()).toBe("User-agent: *\nAllow: /\n");
   });
+
+  it("answers HEAD for favicon and robots.txt like GET", async () => {
+    const store = new MemoryTapeStore();
+    for (const path of ["/favicon.ico", "/robots.txt"]) {
+      const res = await handleRequest(new Request(`http://localhost${path}`, { method: "HEAD" }), {}, store);
+      expect(res.status).toBe(200);
+    }
+  });
 });

@@ -510,14 +510,14 @@ export async function handleRequest(
     );
   }
 
-  if (request.method === "GET" && url.pathname === "/favicon.ico") {
+  if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/favicon.ico") {
     return new Response(FAVICON_SVG, {
       status: 200,
       headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" },
     });
   }
 
-  if (request.method === "GET" && url.pathname === "/robots.txt") {
+  if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/robots.txt") {
     return new Response("User-agent: *\nAllow: /\n", { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
   }
 
