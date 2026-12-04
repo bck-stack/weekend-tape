@@ -1,6 +1,6 @@
 # Weekend Tape Methodology
 
-**"Solana's tokenized stocks price Wall Street's news the moment it exists. Weekend Tape shows how much of Monday's opening gap you could already see on Solana — and when."**
+**"Wall Street closes for the weekend. Its stocks keep trading on Solana. Weekend Tape shows how much of Monday's opening gap you could already see on Solana — and when."**
 
 ## 1. Why Four Checkpoints Matter (Futures & Pre-Market Boundaries)
 

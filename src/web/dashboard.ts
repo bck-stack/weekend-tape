@@ -312,7 +312,7 @@ export function renderDashboardPage(input: DashboardRenderInput): string {
       : null;
 
   const bodyHtml = `
-    <h1>Solana's tokenized stocks price Wall Street's news the moment it exists.</h1>
+    <h1>Wall Street closes for the weekend. Its stocks keep trading on Solana.</h1>
     <p class="lead">
       Weekend Tape shows how much of Monday's opening gap you could already see on Solana — and when. Every read stops before the selected US session boundary and is judged against Wall Street's Monday open across ${qualifiedPrimary.length} liquid pools.
     </p>
