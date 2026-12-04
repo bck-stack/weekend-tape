@@ -1,15 +1,15 @@
 # Weekend Tape Architecture
 
-Weekend Tape runs as a self-contained **Cloudflare Worker** backed by **Cloudflare D1**, a 15-minute **Cron Trigger**, and Worker-side PNG card rendering via **@resvg/resvg-wasm**.
+Weekend Tape is written as a self-contained **Cloudflare Worker** (D1 storage, PNG cards via **@resvg/resvg-wasm**) that runs unchanged under `wrangler dev`. The public site runs the same handler on **Vercel** with a **Turso** (libSQL) database and a 15-minute refresh; see [Production hosting](#production-hosting).
 
 ## System Flow
 
 ```mermaid
 flowchart LR
-  CG["CoinGecko Onchain API (Pro / x402 / Public)"] --> SYNC["Protected Sync Worker (Cron */15m + x-admin-token)"]
+  CG["CoinGecko Onchain API (Pro / x402 / Public)"] --> SYNC["Protected Sync (15-min refresh, CRON_SECRET / x-admin-token)"]
   YF["Yahoo Finance v8 Daily Chart API"] --> SYNC
   CAL["NYSE Calendar (09:30-16:00 ET, Holidays, Half-Days)"] --> ENG["Checkpoint & Zero-Lookahead Metrics Engine"]
-  SYNC --> D1["Cloudflare D1 (TAPE_DB)"]
+  SYNC --> D1["TAPE_DB (D1 locally, Turso in production)"]
   D1 --> ENG
   ENG --> D1
   D1 --> NOTE["Deterministic Monday Note + @resvg/resvg-wasm 1200x630 PNG"]
