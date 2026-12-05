@@ -117,6 +117,76 @@ function scoreHtml(score: MondayScore, origin: string): string {
     </div>`;
 }
 
+export interface WeekendPathPoint {
+  /** Hours after Friday's close. */
+  h: number;
+  /** Implied gap: pool price over Friday's closing pool price, minus one. */
+  g: number;
+}
+
+/** Hourly implied-gap path from Friday's close to Monday's open, from closed candles only. */
+export function weekendPath(
+  candles: Array<{ timestampSec: number; close: number }>,
+  obs: Pick<WeekendGapObservation, "closeUtcMs" | "openUtcMs" | "tokenFriClosePrice">
+): WeekendPathPoint[] {
+  const closeSec = obs.closeUtcMs / 1000;
+  const openSec = obs.openUtcMs / 1000;
+  return candles
+    .filter((c) => c.timestampSec >= closeSec && c.timestampSec + 3600 <= openSec && c.close > 0)
+    .map((c) => ({ h: (c.timestampSec + 3600 - closeSec) / 3600, g: c.close / obs.tokenFriClosePrice - 1 }));
+}
+
+function animatedPathSvg(path: WeekendPathPoint[], obs: WeekendGapObservation, index: number): string {
+  const W = 300;
+  const H = 130;
+  const padX = 8;
+  const padY = 12;
+  const hours = Math.max(1, (obs.openUtcMs - obs.closeUtcMs) / 3_600_000);
+  const values = [0, obs.actualGapPct, ...path.map((p) => p.g)];
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  const span = hi - lo || 0.01;
+  const x = (h: number) => padX + ((W - 2 * padX) * Math.min(h, hours)) / hours;
+  const y = (g: number) => padY + (H - 2 * padY) * (1 - (g - lo) / span);
+  const pts = [`${x(0).toFixed(1)},${y(0).toFixed(1)}`, ...path.map((p) => `${x(p.h).toFixed(1)},${y(p.g).toFixed(1)}`)].join(" ");
+  const delay = (index * 0.35).toFixed(2);
+  const color = obs.directionHit ? "var(--good)" : "var(--bad)";
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escHtml(obs.symbol)} weekend path: Solana ${fmtPct(
+    path.length ? path[path.length - 1].g : 0
+  )} before the open, opened ${fmtPct(obs.actualGapPct)}" style="width:100%;height:auto;display:block;">
+      <line x1="${padX}" x2="${W - padX}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="var(--border)" stroke-dasharray="3 3"/>
+      <polyline class="wpath" style="animation-delay:${delay}s" pathLength="1" points="${pts}" fill="none" stroke="var(--ink)" stroke-width="2"/>
+      <circle class="wopen" style="animation-delay:${(Number(delay) + 2.2).toFixed(2)}s" cx="${x(hours).toFixed(1)}" cy="${y(
+        obs.actualGapPct
+      ).toFixed(1)}" r="5" fill="${color}"/>
+    </svg>`;
+}
+
+function weekendAnimationHtml(score: MondayScore, paths: Record<string, WeekendPathPoint[]>): string {
+  const cards = score.rows
+    .filter((o) => (paths[o.symbol] ?? []).length > 1)
+    .map(
+      (o, i) => `<div class="card" style="margin:0;padding:10px;">
+          <p style="margin:0 0 4px;"><span class="mono" style="font-weight:700;">${escHtml(o.symbol)}</span> <span class="metric-sub">opened</span> <strong class="${
+            o.actualGapPct >= 0 ? "pos" : "neg"
+          }">${fmtPct(o.actualGapPct)}</strong> ${o.directionHit ? "✓" : "✗"}</p>
+          ${animatedPathSvg(paths[o.symbol], o, i)}
+        </div>`
+    )
+    .join("");
+  if (!cards) return "";
+  return `<h2>The weekend, hour by hour</h2>
+      <p class="metric-sub" style="margin:0 0 10px;">The line is Solana's implied gap from Friday's close to Monday's open, one point per hour; the dot is where the stock really opened (green: Solana pointed the right way at Mon 04:00 ET).</p>
+      <style>
+        .wpath { stroke-dasharray: 1; stroke-dashoffset: 1; animation: wdraw 2.2s ease-out forwards; }
+        .wopen { opacity: 0; animation: wpop 0.4s ease-out forwards; }
+        @keyframes wdraw { to { stroke-dashoffset: 0; } }
+        @keyframes wpop { from { opacity: 0; } to { opacity: 1; } }
+        @media (prefers-reduced-motion: reduce) { .wpath { animation: none; stroke-dashoffset: 0; } .wopen { animation: none; opacity: 1; } }
+      </style>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:16px;">${cards}</div>`;
+}
+
 export interface BigCall {
   symbol: string;
   windowId: string;
@@ -179,7 +249,8 @@ export function renderMondayBoardPage(
   snapshot: LiveTapeSnapshot,
   origin: string,
   nowMs = Date.now(),
-  allGaps: WeekendGapObservation[] = []
+  allGaps: WeekendGapObservation[] = [],
+  paths: Record<string, WeekendPathPoint[]> = {}
 ): string {
   const score = scoreLastMonday(snapshot);
   const weekend = snapshot.mode === "weekend_live";
@@ -192,6 +263,7 @@ export function renderMondayBoardPage(
       <p class="lead">While US exchanges are shut, tokenized stocks keep trading on Solana. This board shows what those pools say Monday's open will be, then scores the call against the real open.</p>
       ${top}
       ${score ? scoreHtml(score, origin) : '<div class="card"><p style="margin:0;">No scored Monday yet.</p></div>'}
+      ${score ? weekendAnimationHtml(score, paths) : ""}
       ${biggestCallsHtml(biggestWeekendCalls(allGaps))}
   `;
   return renderPageShell({

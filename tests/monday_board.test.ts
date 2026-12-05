@@ -103,3 +103,37 @@ describe("Biggest Monday gaps gallery", () => {
     expect(html).toContain("Biggest Monday gaps on record, and what Solana said");
   });
 });
+
+describe("Weekend path animation", () => {
+  it("uses only candles closed between Friday's close and Monday's open, relative to Friday's pool close", async () => {
+    const { weekendPath } = await import("../src/web/mondayBoard.js");
+    const obs = { closeUtcMs: 1_000 * 3600_000, openUtcMs: 1_010 * 3600_000, tokenFriClosePrice: 100 };
+    const candles = [
+      { timestampSec: 999 * 3600, close: 99 }, // before Friday's close
+      { timestampSec: 1_000 * 3600, close: 101 },
+      { timestampSec: 1_005 * 3600, close: 104 },
+      { timestampSec: 1_009 * 3600, close: 110 }, // closes exactly at the open: still counts
+      { timestampSec: 1_010 * 3600, close: 120 }, // after the open
+    ];
+    const path = weekendPath(candles, obs);
+    expect(path.map((p) => p.h)).toEqual([1, 6, 10]);
+    expect(path.map((p) => Number(p.g.toFixed(2)))).toEqual([0.01, 0.04, 0.1]);
+  });
+
+  it("draws one animated card per scored token", async () => {
+    const { weekendPath } = await import("../src/web/mondayBoard.js");
+    const store = await syncedStore();
+    const nowMs = Date.parse("2026-12-01T16:00:00Z");
+    const snap = await buildLiveTapeSnapshot(store, nowMs);
+    const score = scoreLastMonday(snap)!;
+    const paths: Record<string, ReturnType<typeof weekendPath>> = {};
+    for (const obs of score.rows) {
+      paths[obs.symbol] = weekendPath(await store.getTokenOhlcv(obs.symbol, obs.closeUtcMs / 1000 - 3600), obs);
+    }
+    expect(paths.TSLAx.length).toBeGreaterThan(10);
+    const html = renderMondayBoardPage(snap, "https://tape.example", nowMs, [], paths);
+    expect(html).toContain("The weekend, hour by hour");
+    expect(html.match(/class="wpath"/g)?.length).toBe(score.rows.length);
+    expect(html).toContain("prefers-reduced-motion");
+  });
+});
