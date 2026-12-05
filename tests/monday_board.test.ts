@@ -1,0 +1,87 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { CoinGeckoClient } from "../src/coingecko/client.js";
+import { YahooFinanceClient } from "../src/market/yahoo.js";
+import { MemoryTapeStore } from "../src/storage/tapeStore.js";
+import { buildLiveTapeSnapshot, syncUniverseHistory } from "../src/sync/backfill.js";
+import { getTokenBySymbol } from "../src/universe/tokens.js";
+import { formatCountdown, renderMondayBoardPage, scoreLastMonday } from "../src/web/mondayBoard.js";
+
+const loadFixtureBody = (name: string) =>
+  JSON.parse(readFileSync(resolve(process.cwd(), "fixtures", name), "utf8")).body;
+
+async function syncedStore(): Promise<MemoryTapeStore> {
+  const poolBody = loadFixtureBody("tslax_pool.json");
+  const ohlcvBody = loadFixtureBody("tslax_ohlcv_1000h.json");
+  const stockBody = loadFixtureBody("stock_tsla_yahoo.json");
+  const store = new MemoryTapeStore();
+  await syncUniverseHistory({
+    store,
+    coingecko: new CoinGeckoClient({
+      mode: "pro",
+      apiKey: "CG-test",
+      minIntervalMs: 0,
+      fetchFn: (async (u: RequestInfo | URL) =>
+        new Response(JSON.stringify(String(u).includes("/ohlcv/hour") ? ohlcvBody : poolBody), { status: 200 })) as typeof fetch,
+    }),
+    yahoo: new YahooFinanceClient({
+      fetchFn: (async () => new Response(JSON.stringify(stockBody), { status: 200 })) as typeof fetch,
+    }),
+    tokens: [getTokenBySymbol("TSLAx")!],
+    full: true,
+    maxPagesPerToken: 1,
+    nowMs: Date.parse("2026-12-02T18:00:00Z"),
+  });
+  return store;
+}
+
+describe("Monday Call board (/monday)", () => {
+  it("formats the countdown", () => {
+    expect(formatCountdown(26 * 3600_000 + 5 * 60_000 + 9_000)).toBe("1d 02h 05m 09s");
+    expect(formatCountdown(-1)).toBe("now");
+  });
+
+  it("during the weekend shows the countdown to the open and Solana's implied open per token", async () => {
+    const store = await syncedStore();
+    const nowMs = Date.parse("2026-11-29T18:00:00Z");
+    const snap = await buildLiveTapeSnapshot(store, nowMs);
+    const html = renderMondayBoardPage(snap, "https://tape.example", nowMs);
+
+    expect(html).toContain("Wall Street opens");
+    expect(html).toContain(`data-target="${snap.window.openUtcMs}"`);
+    expect(html).toContain("Solana's call for Monday's open");
+    expect(html).toContain('href="/stocks/TSLAx"');
+    const row = snap.rows.find((r) => r.symbol === "TSLAx")!;
+    expect(row.priceReliable).toBe(true);
+    expect(html).toMatch(/Solana pools point <strong>\d+ up<\/strong> and <strong>\d+ down<\/strong>/);
+    // Tokens without a reliable pool price say so instead of showing a number.
+    expect(html).toContain("No reliable pool price");
+  });
+
+  it("on a weekday scores the last completed Monday and offers the share card", async () => {
+    const store = await syncedStore();
+    const nowMs = Date.parse("2026-12-01T16:00:00Z");
+    const snap = await buildLiveTapeSnapshot(store, nowMs);
+    const html = renderMondayBoardPage(snap, "https://tape.example", nowMs);
+
+    expect(html).toContain("Wall Street closes for the weekend in");
+    const score = scoreLastMonday(snap);
+    // The recorded Thanksgiving weekend: TSLAx was read the right way before pre-market.
+    expect(score).toEqual(expect.objectContaining({ windowId: "2026-11-27_to_2026-11-30", hits: 1, calls: 1 }));
+    expect(html).toContain("Solana knew: 1 of 1 right on direction");
+    expect(html).toContain("/notes/2026-11-27_to_2026-11-30/card.png");
+    expect(html).toContain("https://x.com/intent/post?text=");
+    expect(score!.rows.every((r) => r.checkpoint === "mon_pre_market")).toBe(true);
+  });
+
+  it("is linked from the navigation and served at /monday", async () => {
+    const { handleRequest } = await import("../src/index.js");
+    const store = await syncedStore();
+    const res = await handleRequest(new Request("http://localhost/monday"), {}, store);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('href="/monday"');
+    expect(html).toContain("Monday Call");
+  });
+});

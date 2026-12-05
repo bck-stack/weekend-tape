@@ -1,0 +1,142 @@
+import type { WeekendGapObservation } from "../metrics/engine.js";
+import type { LiveTapeSnapshot } from "../sync/backfill.js";
+import { escHtml, fmtPct, fmtUsd, formatWindowId, renderPageShell } from "./layout.js";
+
+/** The checkpoint the board scores: the last Solana reading before US pre-market opens. */
+export const BOARD_CHECKPOINT = "mon_pre_market" as const;
+
+export interface MondayScore {
+  windowId: string;
+  calls: number;
+  hits: number;
+  rows: WeekendGapObservation[];
+}
+
+export function scoreLastMonday(snapshot: LiveTapeSnapshot): MondayScore | null {
+  if (!snapshot.lastCompletedWindowId) return null;
+  const rows = snapshot.lastCompletedObservations
+    .filter((o) => o.checkpoint === BOARD_CHECKPOINT && o.dataStatus === "complete" && !o.lowLiquidityWarning)
+    .sort((a, b) => a.symbol.localeCompare(b.symbol));
+  if (!rows.length) return null;
+  return {
+    windowId: snapshot.lastCompletedWindowId,
+    calls: rows.length,
+    hits: rows.filter((r) => r.directionHit).length,
+    rows,
+  };
+}
+
+function countdownHtml(targetMs: number, label: string, nowMs: number): string {
+  return `<div class="card" style="margin-bottom:16px;text-align:center;">
+      <p class="metric-sub" style="margin:0;">${escHtml(label)}</p>
+      <p class="mono" id="countdown" data-target="${targetMs}" style="font-size:2.4rem;font-weight:800;margin:6px 0 0;">${escHtml(
+        formatCountdown(targetMs - nowMs)
+      )}</p>
+    </div>
+    <script>
+      (function () {
+        var el = document.getElementById("countdown");
+        var target = Number(el.getAttribute("data-target"));
+        function fmt(ms) {
+          if (ms <= 0) return "now";
+          var s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+          return (d ? d + "d " : "") + String(h).padStart(2, "0") + "h " + String(m).padStart(2, "0") + "m " + String(sec).padStart(2, "0") + "s";
+        }
+        function tick() { el.textContent = fmt(target - Date.now()); if (target - Date.now() <= 0) { setTimeout(function () { location.reload(); }, 60000); return; } setTimeout(tick, 1000); }
+        tick();
+      })();
+    </script>`;
+}
+
+export function formatCountdown(ms: number): string {
+  if (ms <= 0) return "now";
+  const s = Math.floor(ms / 1000);
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return `${d ? `${d}d ` : ""}${String(h).padStart(2, "0")}h ${String(m).padStart(2, "0")}m ${String(sec).padStart(2, "0")}s`;
+}
+
+function liveCallsHtml(snapshot: LiveTapeSnapshot): string {
+  const reliable = snapshot.rows.filter((r) => r.priceReliable && r.liveImpliedGapPct !== null);
+  const up = reliable.filter((r) => (r.liveImpliedGapPct ?? 0) > 0).length;
+  const down = reliable.filter((r) => (r.liveImpliedGapPct ?? 0) < 0).length;
+  const rows = snapshot.rows
+    .map((r) => {
+      const call =
+        !r.priceReliable || r.liveImpliedGapPct === null
+          ? `<td colspan="3" class="metric-sub">No reliable pool price${r.priceFlagReason ? ` (${escHtml(r.priceFlagReason)})` : ""}</td>`
+          : `<td class="num">${fmtUsd(r.liveImpliedOpen)}</td><td class="num ${r.liveImpliedGapPct >= 0 ? "pos" : "neg"}">${fmtPct(
+              r.liveImpliedGapPct
+            )}</td><td>${r.lowLiquidityWarning ? '<span class="pill pill-warn">Thin</span>' : ""}</td>`;
+      return `<tr><td><a href="/stocks/${encodeURIComponent(r.symbol)}" class="mono" style="font-weight:700;">${escHtml(
+        r.symbol
+      )}</a> <span class="metric-sub">${escHtml(r.underlying)}</span></td><td class="num">${fmtUsd(r.lastStockClose)}</td>${call}</tr>`;
+    })
+    .join("");
+  return `<div class="card" style="margin-bottom:16px;">
+      <h2 style="margin-top:0;">Solana's call for Monday's open</h2>
+      <p class="lead" style="margin:0 0 10px;">Right now Solana pools point <strong>${up} up</strong> and <strong>${down} down</strong>. The implied open is Friday's close moved by the pool's change since Friday's close, with Friday's basis removed.</p>
+      <div style="overflow-x:auto;"><table>
+        <thead><tr><th>Token</th><th class="num">Friday close</th><th class="num">Solana-implied open</th><th class="num">Implied gap</th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+      <p class="metric-sub" style="margin:8px 0 0;">Live from CoinGecko pool prices, refreshed every 15 minutes. Scored automatically against the real open; the result appears here after Monday 09:30 ET.</p>
+    </div>`;
+}
+
+function scoreHtml(score: MondayScore, origin: string): string {
+  const knew = score.hits / score.calls >= 0.5;
+  const headline = `Solana ${knew ? "knew" : "missed"}: ${score.hits} of ${score.calls} right on direction`;
+  const noteUrl = `${origin}/notes/${encodeURIComponent(score.windowId)}`;
+  const shareText = `${headline} for the ${formatWindowId(score.windowId)} Monday open, read from tokenized stocks on Solana before US pre-market. #Solana @coingecko`;
+  const rows = score.rows
+    .map(
+      (o) => `<tr><td class="mono" style="font-weight:700;">${escHtml(o.symbol)}</td><td class="num ${o.impliedGapPct >= 0 ? "pos" : "neg"}">${fmtPct(
+        o.impliedGapPct
+      )}</td><td class="num ${o.actualGapPct >= 0 ? "pos" : "neg"}">${fmtPct(o.actualGapPct)}</td><td class="num">${fmtPct(
+        o.absErrorPct,
+        2,
+        false
+      )}</td><td>${o.directionHit ? '<span class="pill pill-good">✓ right way</span>' : '<span class="pill pill-bad">✗ wrong way</span>'}</td></tr>`
+    )
+    .join("");
+  return `<div class="card" style="margin-bottom:16px;">
+      <h2 style="margin-top:0;">${escHtml(headline)}</h2>
+      <p class="metric-sub" style="margin:0 0 10px;">Weekend ${escHtml(formatWindowId(score.windowId))} · Solana's reading at Mon 04:00 ET against the 09:30 ET open · pools with a reliable price only</p>
+      <div style="overflow-x:auto;"><table>
+        <thead><tr><th>Token</th><th class="num">Solana said</th><th class="num">Opened</th><th class="num">Miss</th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+      <p style="margin:12px 0 0;display:flex;gap:10px;flex-wrap:wrap;">
+        <a class="btn" href="https://x.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(noteUrl)}" target="_blank" rel="noopener">Share on X</a>
+        <a class="btn" href="/notes/${encodeURIComponent(score.windowId)}">Monday note</a>
+        <a class="btn" href="/notes/${encodeURIComponent(score.windowId)}/card.png">Share card PNG</a>
+      </p>
+    </div>`;
+}
+
+export function renderMondayBoardPage(snapshot: LiveTapeSnapshot, origin: string, nowMs = Date.now()): string {
+  const score = scoreLastMonday(snapshot);
+  const weekend = snapshot.mode === "weekend_live";
+  const top = weekend
+    ? countdownHtml(snapshot.window.openUtcMs, `Wall Street opens ${formatWindowId(snapshot.window.id)} in`, nowMs) +
+      liveCallsHtml(snapshot)
+    : countdownHtml(snapshot.window.closeUtcMs, "Wall Street closes for the weekend in", nowMs);
+  const body = `
+      <h1>Monday Call</h1>
+      <p class="lead">While US exchanges are shut, tokenized stocks keep trading on Solana. This board shows what those pools say Monday's open will be, then scores the call against the real open.</p>
+      ${top}
+      ${score ? scoreHtml(score, origin) : '<div class="card"><p style="margin:0;">No scored Monday yet.</p></div>'}
+  `;
+  return renderPageShell({
+    title: "Monday Call",
+    activeNav: "monday",
+    bodyHtml: body,
+    ogImageUrl: score ? `${origin}/notes/${encodeURIComponent(score.windowId)}/card.png` : null,
+    ogDescription: score
+      ? `Solana got ${score.hits} of ${score.calls} Monday opens right on direction before US pre-market.`
+      : null,
+  });
+}

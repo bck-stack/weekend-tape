@@ -79,12 +79,12 @@ export function renderNotFoundPage(title: string, message: string): string {
 
 export function renderPageShell(options: {
   title: string;
-  activeNav: "home" | "overnight" | "events" | "live" | "notes" | "methodology";
+  activeNav: "home" | "overnight" | "events" | "live" | "monday" | "notes" | "methodology";
   bodyHtml: string;
   ogImageUrl?: string | null;
   ogDescription?: string | null;
 }): string {
-  const navItem = (href: string, label: string, key: "home" | "overnight" | "events" | "live" | "notes" | "methodology") => {
+  const navItem = (href: string, label: string, key: "home" | "overnight" | "events" | "live" | "monday" | "notes" | "methodology") => {
     const active = options.activeNav === key;
     return `<a href="${href}" class="nav-link${active ? " active" : ""}"${active ? ' aria-current="page"' : ""}>${escHtml(label)}</a>`;
   };
@@ -412,6 +412,7 @@ export function renderPageShell(options: {
         ${navItem("/overnight", "Overnight", "overnight")}
         ${navItem("/events", "Events", "events")}
         ${navItem("/live", "Live Tape", "live")}
+        ${navItem("/monday", "Monday Call", "monday")}
         ${navItem("/notes", "Monday Notes", "notes")}
         ${navItem("/methodology", "Methodology", "methodology")}
       </nav>

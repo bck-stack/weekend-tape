@@ -1,3 +1,4 @@
+import { renderMondayBoardPage } from "./web/mondayBoard.js";
 import * as Sentry from "@sentry/cloudflare";
 import { CoinGeckoClient, type CoinGeckoMode } from "./coingecko/client.js";
 import { NYSE_CALENDAR_SOURCE_URL } from "./market/calendar.js";
@@ -424,6 +425,14 @@ export async function handleRequest(
       }
     }
     return new Response(renderSingleNotePage(note), {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
+  }
+
+  if (url.pathname === "/monday") {
+    const live = await loadLiveSnapshot(env, store);
+    return new Response(renderMondayBoardPage(live, url.origin), {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" },
     });
