@@ -40,7 +40,7 @@ export function renderWidgetPage(input: { origin: string }): string {
   .wg-copy { position: absolute; top: 8px; right: 8px; font: inherit; font-size: 0.8rem; font-weight: 600; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: inherit; cursor: pointer; }
   .wg-facts { margin: 14px 0 0; padding-left: 18px; color: var(--muted); font-size: 0.88rem; }
   .wg-facts li { margin: 3px 0; }
-  @media (max-width: 820px) { .wg-grid { grid-template-columns: 1fr; } .wg-controls select { min-width: 0; width: 100%; } .wg-controls label { width: 100%; } }
+  @media (max-width: 820px) { .wg-grid { grid-template-columns: 1fr; } .wg-stage { padding: 8px; } .wg-controls select { min-width: 0; width: 100%; } .wg-controls label { width: 100%; } }
 </style>
 <section class="card wg-hero" style="margin-top:8px;">
   <h1>Put the live Monday gap on your site</h1>
