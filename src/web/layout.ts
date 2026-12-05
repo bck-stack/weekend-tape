@@ -114,6 +114,7 @@ export function renderPageShell(options: {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${escHtml(options.title)} — Weekend Tape</title>${metaTags}
   <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(FAVICON_SVG)}" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <style>
     :root {
       --bg: #f6f4ef;

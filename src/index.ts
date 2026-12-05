@@ -525,6 +525,17 @@ export async function handleRequest(
     );
   }
 
+  if (
+    (request.method === "GET" || request.method === "HEAD") &&
+    (url.pathname === "/favicon.png" || url.pathname === "/apple-touch-icon.png")
+  ) {
+    const png = await renderSvgToPng(FAVICON_SVG, url.pathname === "/favicon.png" ? 64 : 180);
+    return new Response(request.method === "HEAD" ? null : png, {
+      status: 200,
+      headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" },
+    });
+  }
+
   if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/favicon.ico") {
     return new Response(FAVICON_SVG, {
       status: 200,
