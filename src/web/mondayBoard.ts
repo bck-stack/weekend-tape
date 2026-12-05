@@ -1,6 +1,6 @@
 import type { WeekendGapObservation } from "../metrics/engine.js";
 import type { LiveTapeSnapshot } from "../sync/backfill.js";
-import { escHtml, fmtPct, fmtUsd, formatWindowId, renderPageShell } from "./layout.js";
+import { escHtml, fmtPct, fmtUsd, formatHumanDay, formatWindowId, renderPageShell } from "./layout.js";
 
 /** The checkpoint the board scores: the last Solana reading before US pre-market opens. */
 export const BOARD_CHECKPOINT = "mon_pre_market" as const;
@@ -121,9 +121,9 @@ export function renderMondayBoardPage(snapshot: LiveTapeSnapshot, origin: string
   const score = scoreLastMonday(snapshot);
   const weekend = snapshot.mode === "weekend_live";
   const top = weekend
-    ? countdownHtml(snapshot.window.openUtcMs, `Wall Street opens ${formatWindowId(snapshot.window.id)} in`, nowMs) +
+    ? countdownHtml(snapshot.window.openUtcMs, `Wall Street opens ${formatHumanDay(snapshot.window.openDateEt)}, 09:30 ET, in`, nowMs) +
       liveCallsHtml(snapshot)
-    : countdownHtml(snapshot.window.closeUtcMs, "Wall Street closes for the weekend in", nowMs);
+    : countdownHtml(snapshot.window.closeUtcMs, `Wall Street closes for the weekend ${formatHumanDay(snapshot.window.closeDateEt)}${snapshot.window.isEarlyClose ? ", 13:00 ET (early close)," : ", 16:00 ET,"} in`, nowMs);
   const body = `
       <h1>Monday Call</h1>
       <p class="lead">While US exchanges are shut, tokenized stocks keep trading on Solana. This board shows what those pools say Monday's open will be, then scores the call against the real open.</p>

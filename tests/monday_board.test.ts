@@ -48,7 +48,7 @@ describe("Monday Call board (/monday)", () => {
     const snap = await buildLiveTapeSnapshot(store, nowMs);
     const html = renderMondayBoardPage(snap, "https://tape.example", nowMs);
 
-    expect(html).toContain("Wall Street opens");
+    expect(html).toContain("Wall Street opens Mon 30 Nov, 09:30 ET, in");
     expect(html).toContain(`data-target="${snap.window.openUtcMs}"`);
     expect(html).toContain("Solana's call for Monday's open");
     expect(html).toContain('href="/stocks/TSLAx"');
@@ -65,7 +65,7 @@ describe("Monday Call board (/monday)", () => {
     const snap = await buildLiveTapeSnapshot(store, nowMs);
     const html = renderMondayBoardPage(snap, "https://tape.example", nowMs);
 
-    expect(html).toContain("Wall Street closes for the weekend in");
+    expect(html).toMatch(/Wall Street closes for the weekend Fri 4 Dec, 16:00 ET, in/);
     const score = scoreLastMonday(snap);
     // The recorded Thanksgiving weekend: TSLAx was read the right way before pre-market.
     expect(score).toEqual(expect.objectContaining({ windowId: "2026-11-27_to_2026-11-30", hits: 1, calls: 1 }));
