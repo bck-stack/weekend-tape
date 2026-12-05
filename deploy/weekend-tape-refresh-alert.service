@@ -1,0 +1,8 @@
+[Unit]
+Description=Report a failed Weekend Tape refresh to Sentry
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/weekend-tape-refresh.env
+# WT_SENTRY_DSN (weekend-tape project) lives in /etc/weekend-tape-refresh.env next to CRON_SECRET.
+ExecStart=/bin/sh /usr/local/lib/weekend-tape/report-refresh-failure.sh

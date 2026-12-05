@@ -71,8 +71,30 @@ export function buildClients(env: Env): {
   };
 }
 
+/** The refresh runs every 15 minutes; a longer silence means the external timer stopped or failed. */
+export const REFRESH_GAP_ALERT_MINUTES = 45;
+
+/** Minutes since the previous sync finished when that is longer than the alert limit, else null. */
+export async function checkRefreshGap(store: Pick<TapeStore, "listSyncRuns">, nowMs = Date.now()): Promise<number | null> {
+  try {
+    const previous = (await store.listSyncRuns(1))[0];
+    const gapMinutes = previous ? (nowMs - Date.parse(previous.finishedAt)) / 60_000 : null;
+    if (gapMinutes === null || !(gapMinutes > REFRESH_GAP_ALERT_MINUTES)) return null;
+    captureError(
+      new Error(`Data refresh gap: the previous sync finished ${Math.round(gapMinutes)} minutes ago (expected every 15)`),
+      "index.ts:refresh-gap",
+      "error"
+    );
+    return Math.round(gapMinutes);
+  } catch (caught) {
+    captureError(caught, "index.ts:refresh-gap-read", "warning");
+    return null;
+  }
+}
+
 export async function runScheduledSync(env: Env, full = false) {
   const store = createTapeStore(env.TAPE_DB);
+  await checkRefreshGap(store);
   const { coingecko, yahoo, preOpenHours } = buildClients(env);
   const run = await syncUniverseHistory({
     store,

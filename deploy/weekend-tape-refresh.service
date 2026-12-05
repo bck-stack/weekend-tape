@@ -1,0 +1,15 @@
+[Unit]
+Description=Trigger the Weekend Tape 15-minute data refresh (one HTTPS request)
+Wants=network-online.target
+After=network-online.target
+# Any failure (after curl's own retries) is reported to Sentry, project weekend-tape.
+OnFailure=weekend-tape-refresh-alert.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/weekend-tape-refresh.env
+# The sync is safe to repeat; a short network break gets two more tries 15 s apart.
+ExecStart=/usr/bin/curl -fsS -m 120 --retry 2 --retry-delay 15 --retry-all-errors -o /dev/null -H "Authorization: Bearer ${CRON_SECRET}" https://weekend-tape.vercel.app/api/cron/sync
+TimeoutStartSec=600
+Nice=10
+MemoryMax=64M
