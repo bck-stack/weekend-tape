@@ -99,7 +99,7 @@ describe("Overnight, events, embed and Monday thread features", () => {
     expect(embedRes.status).toBe(200);
     expect(embedRes.headers.get("access-control-allow-origin")).toBe("*");
     const html = await embedRes.text();
-    expect(html).toContain("TSLAx implied Monday open");
+    expect(html).toContain("TSLAx implied <span class=\"wt-long\">Monday </span>open");
     expect(html).toContain("Data by CoinGecko API");
 
     const jsRes = await handleRequest(new Request("http://localhost/widget.js"), {}, store);

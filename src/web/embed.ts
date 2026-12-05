@@ -48,12 +48,13 @@ export function renderEmbedCardHtml(options: {
     .wt-sub { font-size: 0.78rem; line-height: 1.25; color: ${muted}; }
     .wt-sub a { color: ${muted}; text-decoration: underline; }
     .wt-sub .wt-src { flex: none; }
+    @media (max-width: 340px) { .wt-long { display: none; } .wt-card { padding: 9px 10px; } }
   </style>
 </head>
 <body>
   <div class="wt-card">
     <div class="wt-row">
-      <span class="wt-title wt-cut">${escHtml(options.symbol)} implied Monday open</span>
+      <span class="wt-title wt-cut">${escHtml(options.symbol)} implied <span class="wt-long">Monday </span>open</span>
       <span class="wt-gap">${escHtml(gapStr)}</span>
     </div>
     <div class="wt-sub wt-cut">Solana ${escHtml(priceStr)} · US close ${escHtml(closeStr)}</div>
