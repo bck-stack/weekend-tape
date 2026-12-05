@@ -18,7 +18,7 @@ export function renderEmbedCardHtml(options: {
   const origin = options.baseOrigin ?? "";
   const gap = options.row?.liveImpliedGapPct ?? options.headlineGapPct;
   const gapStr = gap != null ? fmtPct(gap, 2, true) : "N/A";
-  const gapColor = gap == null ? muted : gap >= 0 ? "#126b3d" : "#b42318";
+  const gapColor = gap == null ? muted : gap >= 0 ? (dark ? "#4cc38a" : "#126b3d") : dark ? "#ff7a6b" : "#b42318";
   const priceStr = fmtUsd(options.row?.tokenPriceUsd ?? options.headlineTokenPrice);
   const closeStr = fmtUsd(options.row?.lastStockClose ?? options.headlineClose);
 
@@ -30,32 +30,36 @@ export function renderEmbedCardHtml(options: {
   <title>Weekend Tape Widget — ${escHtml(options.symbol)}</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: transparent; color: ${fg}; }
+    html, body { margin: 0; overflow: hidden; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: transparent; color: ${fg}; }
     .wt-card {
       background: ${bg};
       border: 1px solid ${border};
       border-radius: 10px;
-      padding: 12px 14px;
+      padding: 9px 13px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 3px;
     }
-    .wt-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-    .wt-title { font-size: 0.96rem; font-weight: 700; }
-    .wt-gap { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.05rem; font-weight: 750; color: ${gapColor}; }
-    .wt-sub { font-size: 0.78rem; color: ${muted}; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .wt-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-width: 0; }
+    .wt-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wt-title { font-size: 0.96rem; font-weight: 700; line-height: 1.25; }
+    .wt-gap { flex: none; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.05rem; font-weight: 750; color: ${gapColor}; }
+    .wt-sub { font-size: 0.78rem; line-height: 1.25; color: ${muted}; }
     .wt-sub a { color: ${muted}; text-decoration: underline; }
+    .wt-sub .wt-src { flex: none; }
   </style>
 </head>
 <body>
   <div class="wt-card">
-    <div class="wt-top">
-      <span class="wt-title">Weekend Tape: ${escHtml(options.symbol)} implied open</span>
+    <div class="wt-row">
+      <span class="wt-title wt-cut">${escHtml(options.symbol)} implied Monday open</span>
       <span class="wt-gap">${escHtml(gapStr)}</span>
     </div>
-    <div class="wt-sub">
-      <span>Solana ${escHtml(priceStr)} vs US close ${escHtml(closeStr)} · <a href="${escHtml(origin)}/stocks/${encodeURIComponent(options.symbol)}" target="_blank" rel="noopener">Full tape</a></span>
-      <span>Data by CoinGecko API</span>
+    <div class="wt-sub wt-cut">Solana ${escHtml(priceStr)} · US close ${escHtml(closeStr)}</div>
+    <div class="wt-row wt-sub">
+      <a class="wt-cut" href="${escHtml(origin)}/stocks/${encodeURIComponent(options.symbol)}" target="_blank" rel="noopener">Weekend Tape · full tape</a>
+      <span class="wt-src">Data by CoinGecko API</span>
     </div>
   </div>
 </body>

@@ -13,6 +13,7 @@ import {
 } from "./metrics/engine.js";
 import { computeOvernightStudyFromStore } from "./metrics/overnight.js";
 import { renderSvgToPng } from "./notes/cardPng.js";
+import { renderWidgetPage } from "./web/widgetPage.js";
 import {
   generateAndStoreMondayNote,
   renderMondayShareCardSvg,
@@ -324,6 +325,7 @@ export async function handleRequest(
       summary: currentSummary,
       observations: tokenObs,
       sibling: siblingSummary ? { spec: siblingSummary.spec, summary: siblingSummary } : null,
+      origin: url.origin,
     });
     return new Response(html, {
       status: 200,
@@ -475,6 +477,13 @@ export async function handleRequest(
   if (url.pathname === "/api/events") {
     const events = getAnalyzedNewsEvents();
     return Response.json({ ok: true, count: events.length, events });
+  }
+
+  if (url.pathname === "/widget" || url.pathname === "/widget/") {
+    return new Response(renderWidgetPage({ origin: url.origin }), {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
   }
 
   if (url.pathname === "/widget.js") {

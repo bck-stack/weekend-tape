@@ -79,7 +79,7 @@ export function renderNotFoundPage(title: string, message: string): string {
 
 export function renderPageShell(options: {
   title: string;
-  activeNav: "home" | "overnight" | "events" | "live" | "monday" | "notes" | "methodology";
+  activeNav: "home" | "overnight" | "events" | "live" | "monday" | "notes" | "methodology" | "widget";
   bodyHtml: string;
   ogImageUrl?: string | null;
   ogDescription?: string | null;
@@ -429,7 +429,7 @@ export function renderPageShell(options: {
   <footer class="site-footer">
     <div class="wrap footer-inner">
       <span>Observational analytics only. Not financial advice. Data by CoinGecko API · US equities via Yahoo Finance · NYSE calendar.</span>
-      <span>Solana tokenized stock gap telemetry</span>
+      <span><a href="/widget">Embed the live widget</a> · Solana tokenized stock gap telemetry</span>
     </div>
   </footer>
 </body>
