@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Embed example: Weekend Tape widget on another site</title>
+  <style>
+    body { margin: 0; background: #fbfaf7; color: #1d2125; font-family: Georgia, "Times New Roman", serif; line-height: 1.6; }
+    .wrap { max-width: 680px; margin: 0 auto; padding: 32px 18px 64px; }
+    .kicker { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: #6b7280; }
+    h1 { font-size: 2rem; line-height: 1.2; margin: 6px 0 14px; }
+    .note { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 0.85rem; color: #6b7280; border-top: 1px solid #e5e1d8; padding-top: 12px; margin-top: 28px; }
+    pre { background: #f1efe9; padding: 12px; overflow-x: auto; font-size: 0.82rem; }
+    .widgets { display: grid; gap: 10px; margin: 18px 0; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <p class="kicker">Example page on a separate site</p>
+    <h1>What tokenized stocks on Solana say about Monday's open</h1>
+    <p>US exchanges close on Friday afternoon, but tokenized versions of the same stocks keep trading on Solana all weekend. The cards below are live: each one shows Solana's implied Monday open for a stock, read from CoinGecko pool data and refreshed every 15 minutes by Weekend Tape.</p>
+    <div class="widgets">
+      <div class="weekend-tape-widget" data-symbol="TSLAx"></div>
+      <div class="weekend-tape-widget" data-symbol="NVDAx"></div>
+      <div class="weekend-tape-widget" data-symbol="SPYx" data-theme="dark"></div>
+    </div>
+    <p>Any site can add a card with two lines of HTML:</p>
+    <pre>&lt;div class="weekend-tape-widget" data-symbol="TSLAx"&gt;&lt;/div&gt;
+&lt;script src="https://weekend-tape.vercel.app/widget.js" async&gt;&lt;/script&gt;</pre>
+    <p class="note">This page is a working example of the Weekend Tape widget (<a href="https://weekend-tape.vercel.app">weekend-tape.vercel.app</a>), hosted on a different domain to show it embeds anywhere. Data by CoinGecko API.</p>
+  </div>
+  <script src="https://weekend-tape.vercel.app/widget.js" async></script>
+</body>
+</html>
