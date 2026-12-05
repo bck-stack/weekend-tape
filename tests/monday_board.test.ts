@@ -85,3 +85,21 @@ describe("Monday Call board (/monday)", () => {
     expect(html).toContain("Monday Call");
   });
 });
+
+describe("Biggest Monday gaps gallery", () => {
+  it("ranks by the size of the real gap and shows every checkpoint's call", async () => {
+    const { biggestWeekendCalls } = await import("../src/web/mondayBoard.js");
+    const store = await syncedStore();
+    const gaps = await store.listWeekendGaps({ status: "complete" });
+    const calls = biggestWeekendCalls(gaps, 3);
+    expect(calls.length).toBeGreaterThan(0);
+    for (let i = 1; i < calls.length; i++) {
+      expect(Math.abs(calls[i - 1].actualGapPct)).toBeGreaterThanOrEqual(Math.abs(calls[i].actualGapPct));
+    }
+    expect(calls[0].byCheckpoint.map((g) => g.checkpoint)).toContain("mon_pre_market");
+
+    const { handleRequest } = await import("../src/index.js");
+    const html = await (await handleRequest(new Request("http://localhost/monday"), {}, store)).text();
+    expect(html).toContain("Biggest Monday gaps on record, and what Solana said");
+  });
+});

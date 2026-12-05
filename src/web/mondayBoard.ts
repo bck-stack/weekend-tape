@@ -1,4 +1,4 @@
-import type { WeekendGapObservation } from "../metrics/engine.js";
+import { CHECKPOINT_IDS, CHECKPOINT_LABELS, type WeekendGapObservation } from "../metrics/engine.js";
 import type { LiveTapeSnapshot } from "../sync/backfill.js";
 import { escHtml, fmtPct, fmtUsd, formatHumanDay, formatWindowId, renderPageShell } from "./layout.js";
 
@@ -117,7 +117,70 @@ function scoreHtml(score: MondayScore, origin: string): string {
     </div>`;
 }
 
-export function renderMondayBoardPage(snapshot: LiveTapeSnapshot, origin: string, nowMs = Date.now()): string {
+export interface BigCall {
+  symbol: string;
+  windowId: string;
+  actualGapPct: number;
+  byCheckpoint: WeekendGapObservation[];
+}
+
+/** The largest Monday gaps on record (reliable pools only), with what Solana said at each checkpoint. */
+export function biggestWeekendCalls(gaps: WeekendGapObservation[], limit = 8): BigCall[] {
+  const usable = gaps.filter((g) => g.dataStatus === "complete" && !g.lowLiquidityWarning);
+  const byKey = new Map<string, WeekendGapObservation[]>();
+  for (const g of usable) {
+    const key = `${g.windowId}|${g.symbol}`;
+    const list = byKey.get(key) ?? [];
+    list.push(g);
+    byKey.set(key, list);
+  }
+  return [...byKey.values()]
+    .filter((list) => list.some((g) => g.checkpoint === BOARD_CHECKPOINT))
+    .map((list) => ({
+      symbol: list[0].symbol,
+      windowId: list[0].windowId,
+      actualGapPct: list[0].actualGapPct,
+      byCheckpoint: CHECKPOINT_IDS.map((id) => list.find((g) => g.checkpoint === id)).filter(
+        (g): g is WeekendGapObservation => Boolean(g)
+      ),
+    }))
+    .sort((a, b) => Math.abs(b.actualGapPct) - Math.abs(a.actualGapPct))
+    .slice(0, limit);
+}
+
+function biggestCallsHtml(calls: BigCall[]): string {
+  if (!calls.length) return "";
+  const cards = calls
+    .map((c) => {
+      const ladder = c.byCheckpoint
+        .map(
+          (g) =>
+            `<li><span class="metric-sub">${escHtml(CHECKPOINT_LABELS[g.checkpoint])}</span> <span class="num ${
+              g.impliedGapPct >= 0 ? "pos" : "neg"
+            }">${fmtPct(g.impliedGapPct)}</span> ${g.directionHit ? "✓" : "✗"}</li>`
+        )
+        .join("");
+      return `<div class="card" style="margin:0;">
+          <p style="margin:0;"><a href="/stocks/${encodeURIComponent(c.symbol)}" class="mono" style="font-weight:700;">${escHtml(
+            c.symbol
+          )}</a> <span class="metric-sub">${escHtml(formatWindowId(c.windowId))}</span></p>
+          <p style="margin:4px 0 8px;">Opened <strong class="${c.actualGapPct >= 0 ? "pos" : "neg"}">${fmtPct(c.actualGapPct)}</strong></p>
+          <ul style="list-style:none;margin:0;padding:0;font-size:0.88rem;line-height:1.7;">${ladder}</ul>
+          <p style="margin:8px 0 0;"><a href="/notes/${encodeURIComponent(c.windowId)}">Monday note</a></p>
+        </div>`;
+    })
+    .join("");
+  return `<h2>Biggest Monday gaps on record, and what Solana said</h2>
+      <p class="metric-sub" style="margin:0 0 10px;">The largest opening gaps among pools with a reliable price; ✓ means Solana already pointed the right way at that checkpoint. News releases on weekdays are on <a href="/events">Events</a>.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:16px;">${cards}</div>`;
+}
+
+export function renderMondayBoardPage(
+  snapshot: LiveTapeSnapshot,
+  origin: string,
+  nowMs = Date.now(),
+  allGaps: WeekendGapObservation[] = []
+): string {
   const score = scoreLastMonday(snapshot);
   const weekend = snapshot.mode === "weekend_live";
   const top = weekend
@@ -129,6 +192,7 @@ export function renderMondayBoardPage(snapshot: LiveTapeSnapshot, origin: string
       <p class="lead">While US exchanges are shut, tokenized stocks keep trading on Solana. This board shows what those pools say Monday's open will be, then scores the call against the real open.</p>
       ${top}
       ${score ? scoreHtml(score, origin) : '<div class="card"><p style="margin:0;">No scored Monday yet.</p></div>'}
+      ${biggestCallsHtml(biggestWeekendCalls(allGaps))}
   `;
   return renderPageShell({
     title: "Monday Call",

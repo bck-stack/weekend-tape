@@ -432,7 +432,8 @@ export async function handleRequest(
 
   if (url.pathname === "/monday") {
     const live = await loadLiveSnapshot(env, store);
-    return new Response(renderMondayBoardPage(live, url.origin), {
+    const allGaps = await store.listWeekendGaps({ status: "complete" });
+    return new Response(renderMondayBoardPage(live, url.origin, Date.now(), allGaps), {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" },
     });
