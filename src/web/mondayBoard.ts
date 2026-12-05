@@ -72,14 +72,14 @@ function liveCallsHtml(snapshot: LiveTapeSnapshot): string {
             )}</td><td>${r.lowLiquidityWarning ? '<span class="pill pill-warn">Thin</span>' : ""}</td>`;
       return `<tr><td><a href="/stocks/${encodeURIComponent(r.symbol)}" class="mono" style="font-weight:700;">${escHtml(
         r.symbol
-      )}</a> <span class="metric-sub">${escHtml(r.underlying)}</span></td><td class="num">${fmtUsd(r.lastStockClose)}</td>${call}</tr>`;
+      )}</a> <span class="metric-sub">${escHtml(r.underlying)}</span></td><td class="num hide-sm">${fmtUsd(r.lastStockClose)}</td>${call}</tr>`;
     })
     .join("");
   return `<div class="card" style="margin-bottom:16px;">
       <h2 style="margin-top:0;">Solana's call for Monday's open</h2>
       <p class="lead" style="margin:0 0 10px;">Right now Solana pools point <strong>${up} up</strong> and <strong>${down} down</strong>. The implied open is Friday's close moved by the pool's change since Friday's close, with Friday's basis removed.</p>
       <div style="overflow-x:auto;"><table>
-        <thead><tr><th>Token</th><th class="num">Friday close</th><th class="num">Solana-implied open</th><th class="num">Implied gap</th><th></th></tr></thead>
+        <thead><tr><th>Token</th><th class="num hide-sm">Friday close</th><th class="num">Solana-implied open</th><th class="num">Implied gap</th><th></th></tr></thead>
         <tbody>${rows}</tbody>
       </table></div>
       <p class="metric-sub" style="margin:8px 0 0;">Live from CoinGecko pool prices, refreshed every 15 minutes. Scored automatically against the real open; the result appears here after Monday 09:30 ET.</p>

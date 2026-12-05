@@ -397,6 +397,10 @@ export function renderPageShell(options: {
       .hero-ladder-desktop { display: none; }
       .hero-ladder-mobile { display: block; }
     }
+    /* Columns a phone can do without, so the number that matters stays on screen. */
+    @media (max-width: 560px) {
+      .hide-sm { display: none; }
+    }
   </style>
 </head>
 <body>
