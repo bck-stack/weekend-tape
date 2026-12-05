@@ -8,6 +8,7 @@
 - Weekend Tape measures how accurately those Solana pools price Monday's opening equity gap across four session checkpoints (`Fri 20:00 ET`, `Sun 18:00 ET` before CME futures reopen, `Mon 04:00 ET` before US pre-market, and `Mon 09:30 ET`), stripping out Friday's closing basis and flagging thin pools.
 - Across `18` shared weekends (`11` tracked pools), Solana already pointed the right way `62.3%` before Sunday futures reopened and `77.0%` before US pre-market (`1.33%` avg miss vs `1.92%` for guessing zero gap). Snapshot of 3 Dec 2026; the live site re-scores after every weekend.
 - **Live link:** [weekend-tape.vercel.app](https://weekend-tape.vercel.app) (refreshed from CoinGecko every 15 minutes; hosting notes in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#production-hosting)).
+- **Monday Call:** [weekend-tape.vercel.app/monday](https://weekend-tape.vercel.app/monday): live countdown, Solana's implied Monday open per stock, last Monday scored against the real open, and the biggest gaps on record. Every judging criterion with its evidence: [`docs/JUDGES.md`](docs/JUDGES.md).
 - **Demo video:** pending final recording ([3-minute script](docs/DEMO.md)).
 
 ### Try it in 2 minutes
@@ -22,8 +23,8 @@
   ```
   Expected output summary:
   ```text
-   Test Files  18 passed (18)
-        Tests  129 passed (129)
+   Test Files  19 passed (19)
+        Tests  134 passed (134)
   ```
 - **Run live with your CoinGecko Analyst / Public key:**
   ```bash
