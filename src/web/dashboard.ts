@@ -14,6 +14,8 @@ import type { StockTokenSpec } from "../universe/tokens.js";
 import { escHtml, fmtPct, fmtPp, fmtUsd, formatHumanUtc, renderPageShell, formatHumanDay, formatWindowId } from "./layout.js";
 
 export interface DashboardRenderInput {
+  /** Public origin for absolute link-preview URLs. */
+  origin?: string;
   activeCheckpoint: CheckpointId;
   checkpointSummaries: CheckpointSummary[];
   summaries: Array<TokenAccuracySummary & { spec: StockTokenSpec }>;
@@ -398,6 +400,7 @@ export function renderDashboardPage(input: DashboardRenderInput): string {
       ? `/notes/${encodeURIComponent(input.latestNoteWindowId)}/card.png`
       : null,
     ogDescription: heroNarrative,
+    origin: input.origin,
   });
 }
 

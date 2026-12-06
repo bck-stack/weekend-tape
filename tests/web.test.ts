@@ -100,7 +100,7 @@ describe("Weekend Tape HTML dashboard, plain language & admin routes", () => {
     expect(dashHtml).toContain("hero-ladder-mobile");
     expect(dashHtml).not.toContain("Cross-Issuer Comparison (Raydium AMM vs. Manifest CLOB)");
     expect(dashHtml).toContain("Data by CoinGecko API");
-    expect(dashHtml).toContain('property="og:image"');
+    expect(dashHtml).toMatch(/property="og:image" content="http:\/\/localhost\/notes\/[^"]+\/card\.png"/);
 
     // Plain language check: no visible MAE, Pearson, Edge strings or "Benchmark" heading on /
     const visibleBody = dashHtml.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style[\s\S]*?<\/style>/g, "");

@@ -2,7 +2,7 @@
 # Sends one Sentry error event (project weekend-tape) for a failed VM refresh, with the last log lines.
 LOG="$(journalctl -u weekend-tape-refresh.service -n 6 --no-pager -o cat 2>&1 | tail -c 800)"
 export LOG
-exec /home/bck-stack/night-shift/.venv/bin/python - <<'PY'
+exec "${SENTRY_PYTHON:-python3}" - <<'PY'
 import os
 import sentry_sdk
 

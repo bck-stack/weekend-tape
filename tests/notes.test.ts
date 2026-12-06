@@ -95,8 +95,8 @@ describe("Monday note generator & 1200x630 PNG share card", () => {
     expect(singleRes.status).toBe(200);
     const singleHtml = await singleRes.text();
     expect(singleHtml).toContain("X / Twitter Thread Draft");
-    expect(singleHtml).toContain('property="og:image" content="/notes/2026-11-27_to_2026-11-30/card.png"');
-    expect(singleHtml).toContain('name="twitter:image" content="/notes/2026-11-27_to_2026-11-30/card.png"');
+    expect(singleHtml).toContain('property="og:image" content="http://localhost/notes/2026-11-27_to_2026-11-30/card.png"');
+    expect(singleHtml).toContain('name="twitter:image" content="http://localhost/notes/2026-11-27_to_2026-11-30/card.png"');
 
     const pngRes = await handleRequest(
       new Request("http://localhost/notes/2026-11-27_to_2026-11-30/card.png"),

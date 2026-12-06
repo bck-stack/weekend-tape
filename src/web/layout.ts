@@ -83,7 +83,13 @@ export function renderPageShell(options: {
   bodyHtml: string;
   ogImageUrl?: string | null;
   ogDescription?: string | null;
+  /** Public origin (https://host). Relative preview images are made absolute with it. */
+  origin?: string;
 }): string {
+  const ogImage =
+    options.ogImageUrl && options.ogImageUrl.startsWith("/") && options.origin
+      ? `${options.origin}${options.ogImageUrl}`
+      : options.ogImageUrl;
   const navItem = (href: string, label: string, key: "home" | "overnight" | "events" | "live" | "monday" | "notes" | "methodology") => {
     const active = options.activeNav === key;
     return `<a href="${href}" class="nav-link${active ? " active" : ""}"${active ? ' aria-current="page"' : ""}>${escHtml(label)}</a>`;
@@ -92,18 +98,18 @@ export function renderPageShell(options: {
   const desc =
     options.ogDescription ||
     "Solana tokenized stocks price Wall Street news when US markets are closed. Track when Solana sees Monday opening gaps first.";
-  const metaTags = options.ogImageUrl
+  const metaTags = ogImage
     ? `
   <meta name="description" content="${escHtml(desc)}" />
   <meta property="og:title" content="${escHtml(options.title)} — Weekend Tape" />
   <meta property="og:description" content="${escHtml(desc)}" />
-  <meta property="og:image" content="${escHtml(options.ogImageUrl)}" />
+  <meta property="og:image" content="${escHtml(ogImage ?? "")}" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${escHtml(options.title)} — Weekend Tape" />
   <meta name="twitter:description" content="${escHtml(desc)}" />
-  <meta name="twitter:image" content="${escHtml(options.ogImageUrl)}" />`
+  <meta name="twitter:image" content="${escHtml(ogImage ?? "")}" />`
     : `
   <meta name="description" content="${escHtml(desc)}" />`;
 

@@ -315,6 +315,7 @@ export async function handleRequest(
         live,
         lastSync: runs[0] ?? null,
         latestNoteWindowId: notes[0]?.windowId ?? live.lastCompletedWindowId ?? null,
+        origin: url.origin,
       }),
       { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }
     );
@@ -383,7 +384,7 @@ export async function handleRequest(
       store.listWeekendGaps({ status: "complete" }),
     ]);
     const windowIds = [...new Set(gaps.map((g) => g.windowId))];
-    return new Response(renderNotesArchivePage({ notes, availableWindowIds: windowIds }), {
+    return new Response(renderNotesArchivePage({ origin: url.origin, notes, availableWindowIds: windowIds }), {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" },
     });
@@ -448,7 +449,7 @@ export async function handleRequest(
         return notFound("Monday note not found", "There is no completed weekend window with that ID. The notes archive lists every published note.");
       }
     }
-    return new Response(renderSingleNotePage(note), {
+    return new Response(renderSingleNotePage(note, url.origin), {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" },
     });

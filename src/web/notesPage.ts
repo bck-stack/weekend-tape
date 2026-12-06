@@ -29,6 +29,7 @@ function renderMarkdownParagraphs(markdown: string): string {
 }
 
 export function renderNotesArchivePage(input: {
+  origin?: string;
   notes: StoredMondayNote[];
   availableWindowIds: string[];
 }): string {
@@ -75,10 +76,11 @@ export function renderNotesArchivePage(input: {
       input.notes.length > 0
         ? `/notes/${encodeURIComponent(input.notes[0].windowId)}/card.png`
         : null,
+    origin: input.origin,
   });
 }
 
-export function renderSingleNotePage(note: StoredMondayNote): string {
+export function renderSingleNotePage(note: StoredMondayNote, origin?: string): string {
   const m = JSON.parse(note.metricsJson) as MondayNoteMetrics;
   const threadHtml = note.xThread
     .map(
@@ -177,5 +179,6 @@ export function renderSingleNotePage(note: StoredMondayNote): string {
     activeNav: "notes",
     bodyHtml,
     ogImageUrl: pngUrl,
+    origin,
   });
 }
