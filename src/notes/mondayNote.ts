@@ -259,6 +259,13 @@ export async function generateAndStoreMondayNote(
   return note;
 }
 
+/** Gap colours as on the site's tables: green up, red down, ink for flat. */
+function signFill(pct: number): string {
+  if (pct > 0) return "#126b3d";
+  if (pct < 0) return "#a62626";
+  return "#16181d";
+}
+
 export function renderMondayShareCardSvg(note: StoredMondayNote): string {
   const m = JSON.parse(note.metricsJson) as MondayNoteMetrics;
   const sunCp = m.checkpointProgression.find((c) => c.checkpoint === "sun_pre_futures");
@@ -274,8 +281,8 @@ export function renderMondayShareCardSvg(note: StoredMondayNote): string {
         <rect x="64" y="${y}" width="1072" height="50" rx="8" fill="#ffffff" stroke="#dad5c9" />
         <text x="86" y="${y + 32}" font-family="Inter, sans-serif" font-size="21" font-weight="700" fill="#16181d">${escHtml(t.symbol)}</text>
         <text x="230" y="${y + 32}" font-family="Inter, sans-serif" font-size="18" fill="#5b616e">${escHtml(t.underlying)}</text>
-        <text x="395" y="${y + 32}" font-family="Inter, sans-serif" font-size="19" fill="#0f5c4d">Solana: ${escHtml(fmtPct(t.impliedGapPct))}</text>
-        <text x="635" y="${y + 32}" font-family="Inter, sans-serif" font-size="19" fill="#16181d">Opened: ${escHtml(fmtPct(t.actualGapPct))}</text>
+        <text x="395" y="${y + 32}" font-family="Inter, sans-serif" font-size="19" fill="#5b616e">Solana: <tspan fill="${signFill(t.impliedGapPct)}">${escHtml(fmtPct(t.impliedGapPct))}</tspan></text>
+        <text x="635" y="${y + 32}" font-family="Inter, sans-serif" font-size="19" fill="#5b616e">Opened: <tspan fill="${signFill(t.actualGapPct)}">${escHtml(fmtPct(t.actualGapPct))}</tspan></text>
         <text x="855" y="${y + 32}" font-family="Inter, sans-serif" font-size="18" fill="#5b616e">Miss: ${escHtml(fmtPct(t.absErrorPct, 2, false))}</text>
         <rect x="1032" y="${y + 11}" width="84" height="28" rx="14" fill="${badgeColor}" />
         <text x="1074" y="${y + 30}" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" font-weight="700" fill="#ffffff">${badgeText}</text>

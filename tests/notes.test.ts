@@ -69,6 +69,22 @@ describe("Monday note generator & 1200x630 PNG share card", () => {
     expect(svg).toContain("MON 04:00 ET");
   });
 
+  it("colours each gap on the share card by its sign, as the site's tables do", () => {
+    const row = (symbol: string, implied: number, actual: number) => ({
+      symbol, underlying: symbol.replace(/x$/, ""), impliedGapPct: implied, actualGapPct: actual, absErrorPct: Math.abs(implied - actual), directionHit: Math.sign(implied) === Math.sign(actual),
+    });
+    const metrics = {
+      windowId: "w", closeDateEt: "2026-12-04", openDateEt: "2026-12-07", hitRate: 0.333,
+      checkpointProgression: [],
+      topMovers: [row("NVDAx", -0.017, -0.0663), row("TSLAx", 0.0024, -0.0975)],
+    };
+    const svg = renderMondayShareCardSvg({ metricsJson: JSON.stringify(metrics) } as never);
+    // 7 Dec card showed "Solana: -1.70%" in green: a fall must read red.
+    expect(svg).toContain('Solana: <tspan fill="#a62626">-1.70%</tspan>');
+    expect(svg).toContain('Solana: <tspan fill="#126b3d">+0.24%</tspan>');
+    expect(svg).toContain('Opened: <tspan fill="#a62626">-9.75%</tspan>');
+  });
+
   it("serves /notes, /notes/:id with og:image/twitter:image, and 1200x630 PNG at /notes/:id/card.png", async () => {
     const store = await createPopulatedStore();
     const genRes = await handleRequest(

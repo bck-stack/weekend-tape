@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-1. Run `npm install && npm run typecheck && npm test` (`20 test files, 139 tests`).
+1. Run `npm install && npm run typecheck && npm test` (`20 test files, 140 tests`).
 2. Configure `.dev.vars` with `COINGECKO_API_KEY`, `COINGECKO_API_MODE=pro`, and `ADMIN_TOKEN`.
 3. Apply local D1 migrations: `npx wrangler d1 migrations apply weekend-tape-db --local`.
 4. Start locally: `npx wrangler dev --port 8787 --test-scheduled`.

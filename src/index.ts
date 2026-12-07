@@ -403,11 +403,12 @@ export async function handleRequest(
       }
     }
     // Rasterising the card is the most CPU-heavy thing the Worker does, so each note's PNG is
-    // rendered once and served from D1 afterwards (the key changes whenever the note is rewritten).
+    // rendered once and served from D1 afterwards (the key changes whenever the note is rewritten;
+    // v2: gap values coloured by sign, 7 Dec).
     const cardNote = note;
     const pngBase64 = await cachedResult(
       env.TAPE_DB,
-      `card:v1:${cardNote.windowId}:${cardNote.createdAt}`,
+      `card:v2:${cardNote.windowId}:${cardNote.createdAt}`,
       CARD_CACHE_SECONDS,
       async () => Buffer.from(await renderSvgToPng(renderMondayShareCardSvg(cardNote))).toString("base64")
     );
