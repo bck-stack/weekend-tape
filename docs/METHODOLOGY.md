@@ -32,7 +32,7 @@ Once those public US markets are live, Solana arbitrageurs mostly mirror visible
 
 ## 4. Clustering, Confidence Intervals & Limitations
 
-- **Shared Weekend Clustering**: Stocks tend to gap together on Monday mornings. Across `9` tracked xStocks and `18` weekends, `152` stock-weekend observations represent **18 shared weekends**, not 152 independent coin flips. We always report the distinct weekend count alongside pooled **95% Wilson confidence intervals**.
+- **Shared Weekend Clustering**: Stocks tend to gap together on Monday mornings. Across `9` tracked xStocks and `19` weekends (as of 7 Dec 2026), `161` stock-weekend observations at Mon 04:00 ET represent **19 shared weekends**, not 161 independent coin flips; the live `/methodology` page states the current counts. We always report the distinct weekend count alongside pooled **95% Wilson confidence intervals**.
 - **Weekend Liquidity Impact**: Each token page reports CoinGecko pool reserves (`reserve_in_usd`) alongside constant-product `$1,000` and `$10,000` estimated buy/sell price impacts, highlighting thin venues (`< $200K` pool depth or `< $10K` weekend turnover).
 - **Sample Limitations**: Current Solana tokenized stock pools (`xStocks` on Raydium CLMM) have **~6 months of hourly data (`Feb/Jul–Dec 2026`)** and only **9 liquid names** (`Ondo` Manifest CLOB pools have sparse weekend activity). Accuracy statistics require at least `4` completed weekends before appearing in top leaderboard rankings.
 

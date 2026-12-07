@@ -112,6 +112,20 @@ describe("Overnight, events, embed and Monday thread features", () => {
     expect(badRes.status).toBe(404);
   });
 
+  it("states the same reading and weekend counts on /methodology and /overnight as on the home page", async () => {
+    const store = await seedTslaStore();
+    const home = await (await handleRequest(new Request("http://localhost/"), {}, store)).text();
+    const m = /treat this as (\d+) weekends, not (\d+) tests/.exec(home);
+    expect(m).not.toBeNull();
+    const [, weekends, readings] = m!;
+    // Until 7 Dec /methodology said "152 ... 18 shared weekends" whatever the data held.
+    const meth = await (await handleRequest(new Request("http://localhost/methodology"), {}, store)).text();
+    expect(meth).toContain(`${readings} stock-weekend readings span <strong>${weekends} shared weekends</strong>`);
+    expect(meth).not.toContain("18 shared weekends</strong> — not 152");
+    const night = await (await handleRequest(new Request("http://localhost/overnight"), {}, store)).text();
+    expect(night).toContain(`weekday nights vs ${weekends} weekends)`);
+  });
+
   it("shows the live implied open during a weekend and the last scored call between weekends", async () => {
     const store = await seedTslaStore();
     vi.useFakeTimers({ toFake: ["Date"] });

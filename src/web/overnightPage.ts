@@ -45,7 +45,7 @@ function renderOvernightLadderSvg(study: OvernightStudyResult): string {
   </svg>`;
 }
 
-export function renderOvernightPage(study: OvernightStudyResult): string {
+export function renderOvernightPage(study: OvernightStudyResult, weekends: number | null = null): string {
   const preMarket = study.checkpoints.find((c) => c.checkpoint === "mon_pre_market");
   const leadSentence =
     preMarket && preMarket.hitRate != null && preMarket.avgMissPct != null && preMarket.noChangeGuessMissPct != null
@@ -97,7 +97,7 @@ export function renderOvernightPage(study: OvernightStudyResult): string {
     </div>
 
     <div class="banner">
-      <div><strong>~4x more observations than weekends:</strong> Weekday after-hours sessions close at 20:00 ET, giving nearly 4x as many independent nights (${study.totalNights} weekday nights vs ~18 weekends) to verify Solana overnight price discovery before US pre-market opens at 04:00 ET.</div>
+      <div><strong>~4x more observations than weekends:</strong> Weekday after-hours sessions close at 20:00 ET, giving nearly 4x as many independent nights (${study.totalNights} weekday nights${weekends ? ` vs ${weekends} weekends` : ""}) to verify Solana overnight price discovery before US pre-market opens at 04:00 ET.</div>
     </div>
 
     <div class="chart-box">

@@ -169,6 +169,13 @@ async function loadLeaderboardSummary(env: Env, store: TapeStore, checkpoint: Ch
   });
 }
 
+/** Mon 04:00 ET readings and distinct weekends, from the same cached summary the home page uses. */
+async function loadWeekendCounts(env: Env, store: TapeStore): Promise<{ readings: number; weekends: number } | null> {
+  const { checkpointSummaries } = await loadLeaderboardSummary(env, store, "mon_pre_market");
+  const mon = checkpointSummaries.find((c) => c.checkpoint === "mon_pre_market");
+  return mon ? { readings: mon.pairCount, weekends: mon.distinctWeekends } : null;
+}
+
 const LIVE_CACHE_SECONDS = 5 * 60;
 const CARD_CACHE_SECONDS = 30 * 24 * 60 * 60;
 
@@ -206,7 +213,14 @@ async function loadLeaderboardData(store: TapeStore, checkpoint: CheckpointId) {
   return { summaries, checkpointSummaries, cpGaps, allGaps };
 }
 
-function renderMethodologySummaryPage(): string {
+/** counts: Mon 04:00 ET readings and the distinct weekends they span, as the home page reports them. */
+function renderMethodologySummaryPage(counts: { readings: number; weekends: number } | null): string {
+  // Until 7 Dec this sentence was written by hand ("152 ... 18 shared weekends") and fell behind
+  // the live home page after the next weekend was scored.
+  const clustering =
+    counts && counts.readings > 0
+      ? `${counts.readings} stock-weekend readings span <strong>${counts.weekends} shared weekends</strong> — not ${counts.readings} independent bets.`
+      : `stock-weekend readings are counted by the <strong>shared weekends</strong> they span, not as independent bets.`;
   return renderPageShell({
     title: "Methodology",
     activeNav: "methodology",
@@ -223,7 +237,7 @@ function renderMethodologySummaryPage(): string {
       </div>
       <div class="card" style="margin-bottom:16px;">
         <h3>3. Clustering &amp; Confidence Intervals</h3>
-        <p>Because US equities move together on macro weekends, 152 stock-weekend readings span <strong>18 shared weekends</strong> — not 152 independent bets. Summary proportions display 95% Wilson confidence intervals alongside distinct weekend counts. Official calendar: <a href="${NYSE_CALENDAR_SOURCE_URL}" target="_blank" rel="noopener">NYSE hours &amp; holidays</a>.</p>
+        <p>Because US equities move together on macro weekends, ${clustering} Summary proportions display 95% Wilson confidence intervals alongside distinct weekend counts. Official calendar: <a href="${NYSE_CALENDAR_SOURCE_URL}" target="_blank" rel="noopener">NYSE hours &amp; holidays</a>.</p>
       </div>
     `,
   });
@@ -472,7 +486,7 @@ export async function handleRequest(
   }
 
   if (url.pathname === "/methodology") {
-    return new Response(renderMethodologySummaryPage(), {
+    return new Response(renderMethodologySummaryPage(await loadWeekendCounts(env, store)), {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" },
     });
@@ -480,7 +494,8 @@ export async function handleRequest(
 
   if (url.pathname === "/overnight") {
     const study = await loadOvernightStudy(env, store);
-    return new Response(renderOvernightPage(study), {
+    const weekendCounts = await loadWeekendCounts(env, store);
+    return new Response(renderOvernightPage(study, weekendCounts?.weekends ?? null), {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" },
     });

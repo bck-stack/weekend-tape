@@ -6,7 +6,7 @@
 
 - Solana's tokenized US stocks (`TSLAx`, `NVDAx`, `SPYx`, and peers) trade continuously on Raydium while US exchanges are shut (`Fri 16:00 ET -> Mon 09:30 ET`).
 - Weekend Tape measures how accurately those Solana pools price Monday's opening equity gap across four session checkpoints (`Fri 20:00 ET`, `Sun 18:00 ET` before CME futures reopen, `Mon 04:00 ET` before US pre-market, and `Mon 09:30 ET`), stripping out Friday's closing basis and flagging thin pools.
-- Across `18` shared weekends (`11` tracked pools), Solana already pointed the right way `62.3%` before Sunday futures reopened and `77.0%` before US pre-market (`1.33%` avg miss vs `1.92%` for guessing zero gap). Snapshot of 3 Dec 2026; the live site re-scores after every weekend.
+- Across `19` shared weekends (`11` tracked pools), Solana already pointed the right way `62.5%` before Sunday futures reopened and `74.5%` before US pre-market (`1.43%` avg miss vs `1.95%` for guessing zero gap). Snapshot of 7 Dec 2026, after the Fri 4 – Mon 7 Dec weekend was scored (a bad one: 3 of 9 right); the live site re-scores after every weekend.
 - **Live link:** [weekend-tape.vercel.app](https://weekend-tape.vercel.app) (refreshed from CoinGecko every 15 minutes; hosting notes in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#production-hosting)).
 - **Monday Call:** [weekend-tape.vercel.app/monday](https://weekend-tape.vercel.app/monday): live countdown, Solana's implied Monday open per stock, last Monday scored against the real open, and the biggest gaps on record. Every judging criterion with its evidence: [`docs/JUDGES.md`](docs/JUDGES.md).
 - **Demo video:** pending final recording ([3-minute script](docs/DEMO.md)).
@@ -24,7 +24,7 @@
   Expected output summary:
   ```text
    Test Files  20 passed (20)
-        Tests  141 passed (141)
+        Tests  142 passed (142)
   ```
 - **Run live with your CoinGecko Analyst / Public key:**
   ```bash
@@ -40,12 +40,12 @@ Evaluating tokenized stocks right before `09:30 ET` mixes weekend price discover
 
 | Checkpoint | Direction Right | Solana Avg Miss | "No Change" Guess Miss | Shared Weekends |
 | --- | --- | --- | --- | --- |
-| **Fri 20:00 ET** *(after-hours over)* | **67.1%** (`102/152`) | `1.79%` | `1.92%` | `18` |
-| **Sun 18:00 ET** *(before futures reopen)* | **62.3%** (`94/151`) | `1.71%` | `1.88%` | `18` |
-| **Mon 04:00 ET** *(before pre-market)* | **77.0%** (`117/152`) | `1.33%` | `1.92%` | `18` |
-| **Mon 09:30 ET** *(open; pre-market known)* | **82.9%** (`126/152`) | `0.74%` | `1.92%` | `18` |
+| **Fri 20:00 ET** *(after-hours over)* | **67.7%** (`109/161`) | `1.83%` | `1.95%` | `19` |
+| **Sun 18:00 ET** *(before futures reopen)* | **62.5%** (`100/160`) | `1.78%` | `1.92%` | `19` |
+| **Mon 04:00 ET** *(before pre-market)* | **74.5%** (`120/161`) | `1.43%` | `1.95%` | `19` |
+| **Mon 09:30 ET** *(open; pre-market known)* | **82.6%** (`133/161`) | `0.74%` | `1.95%` | `19` |
 
-*Weekends are shared across stocks, so treat this as 18 shared weekends (with Wilson 95% confidence intervals reported in the UI), not 152 independent tests.*
+*Weekends are shared across stocks, so treat this as 19 shared weekends (with Wilson 95% confidence intervals reported in the UI), not 161 independent tests.*
 
 ![Weekend Tape Leaderboard Desktop](docs/screenshots/dashboard-desktop.png)
 
