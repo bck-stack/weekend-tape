@@ -62,7 +62,7 @@ export function renderWidgetPage(input: { origin: string }): string {
       <iframe id="wg-preview" src="${escHtml(`${origin}/embed/${first}?theme=light`)}" title="Weekend Tape live preview"></iframe>
     </div>
     <ul class="wg-facts">
-      <li>Live data: the latest Solana price, the implied open and the gap to Friday's close.</li>
+      <li>Live data: over the weekend, the latest Solana price and the implied Monday open against Friday's close; between weekends, the last scored call (Solana's 04:00 ET reading and how the stock really opened).</li>
       <li>Credits CoinGecko API inside the badge; no tracking, no cookies.</li>
       <li>See it on another domain: <a href="https://weekend-tape-embed-demo.vercel.app" rel="noopener">weekend-tape-embed-demo.vercel.app</a></li>
     </ul>

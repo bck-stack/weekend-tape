@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CoinGeckoClient } from "../src/coingecko/client.js";
 import { handleRequest } from "../src/index.js";
 import { buildOvernightWindows } from "../src/market/calendar.js";
@@ -99,7 +99,8 @@ describe("Overnight, events, embed and Monday thread features", () => {
     expect(embedRes.status).toBe(200);
     expect(embedRes.headers.get("access-control-allow-origin")).toBe("*");
     const html = await embedRes.text();
-    expect(html).toContain("TSLAx implied <span class=\"wt-long\">Monday </span>open");
+    // The title depends on the day (live implied open on weekends, last call between them; next test).
+    expect(html).toMatch(/TSLAx (implied <span class="wt-long">Monday <\/span>open|<span class="wt-long">last <\/span>Monday call)/);
     expect(html).toContain("Data by CoinGecko API");
 
     const jsRes = await handleRequest(new Request("http://localhost/widget.js"), {}, store);
@@ -109,6 +110,26 @@ describe("Overnight, events, embed and Monday thread features", () => {
 
     const badRes = await handleRequest(new Request("http://localhost/embed/NOPE"), {}, store);
     expect(badRes.status).toBe(404);
+  });
+
+  it("shows the live implied open during a weekend and the last scored call between weekends", async () => {
+    const store = await seedTslaStore();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      // Saturday: the weekend window is open, so the card is the live implied open.
+      vi.setSystemTime(new Date("2026-12-05T18:00:00Z"));
+      const sat = await (await handleRequest(new Request("http://localhost/embed/TSLAx"), {}, store)).text();
+      expect(sat).toContain('TSLAx implied <span class="wt-long">Monday </span>open');
+
+      // Tuesday: no weekend to call. On 7 Dec the card read 0.00% (token vs its own last candle).
+      vi.setSystemTime(new Date("2026-12-08T18:00:00Z"));
+      const tue = await (await handleRequest(new Request("http://localhost/embed/TSLAx"), {}, store)).text();
+      expect(tue).toContain('TSLAx <span class="wt-long">last </span>Monday call');
+      expect(tue).toMatch(/Mon \d+ \w{3}: Solana at 04:00 ET · opened [+-]\d+\.\d{2}%/);
+      expect(tue).not.toContain('<span class="wt-gap">0.00%</span>');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("formats Monday X thread ready to post tagging @coingecko_api and @superteam", async () => {

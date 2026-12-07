@@ -7,6 +7,7 @@ import { getAnalyzedNewsEvents } from "./metrics/events.js";
 import {
   CHECKPOINT_IDS,
   DEFAULT_PREOPEN_HOURS,
+  isBasisPlausible,
   summarizeAllCheckpoints,
   summarizeTokenAccuracy,
   type CheckpointId,
@@ -532,10 +533,18 @@ export async function handleRequest(
     }
     const theme = url.searchParams.get("theme") === "dark" ? "dark" : "light";
     const live = await loadLiveSnapshot(env, store);
-    const liveRow = live.rows.find((r) => r.symbol === spec.symbol) ?? null;
+    // Outside a weekend window there is no Monday to call: the live row then compares the token
+    // with its own latest candle and reads 0.00% (seen on the widget demo, Mon 7 Dec). Between
+    // weekends the card shows the last scored call instead, as the home page does.
+    const weekendLive = live.mode === "weekend_live";
+    const liveRow = weekendLive ? (live.rows.find((r) => r.symbol === spec.symbol) ?? null) : null;
     const latestGap =
       live.lastCompletedObservations.find(
-        (g) => g.symbol === spec.symbol && g.checkpoint === "mon_pre_market"
+        (g) =>
+          g.symbol === spec.symbol &&
+          g.checkpoint === "mon_pre_market" &&
+          g.dataStatus === "complete" &&
+          isBasisPlausible(g.fridayPremiumPct)
       ) ?? null;
     const reliableRow = liveRow?.priceReliable ? liveRow : null;
     return new Response(
@@ -545,6 +554,10 @@ export async function handleRequest(
         headlineGapPct: reliableRow?.liveImpliedGapPct ?? (liveRow ? null : latestGap?.impliedGapPct ?? null),
         headlineClose: liveRow?.lastStockClose ?? latestGap?.stockClosePrice ?? null,
         headlineTokenPrice: reliableRow?.tokenPriceUsd ?? (liveRow ? null : latestGap?.preOpenVwap ?? null),
+        lastCall:
+          !weekendLive && latestGap
+            ? { openDateEt: latestGap.openDateEt, actualGapPct: latestGap.actualGapPct }
+            : null,
         theme,
         baseOrigin: url.origin,
       }),

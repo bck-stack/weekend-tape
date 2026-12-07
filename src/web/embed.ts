@@ -1,5 +1,5 @@
 import type { LiveTokenTapeRow } from "../sync/backfill.js";
-import { escHtml, fmtPct, fmtUsd } from "./layout.js";
+import { escHtml, fmtPct, fmtUsd, formatHumanDay } from "./layout.js";
 
 export function renderEmbedCardHtml(options: {
   row: LiveTokenTapeRow | null;
@@ -7,6 +7,8 @@ export function renderEmbedCardHtml(options: {
   headlineGapPct: number | null;
   headlineClose: number | null;
   headlineTokenPrice: number | null;
+  /** Between weekends: the last scored Monday (Solana's 04:00 ET reading is the headline gap). */
+  lastCall?: { openDateEt: string; actualGapPct: number } | null;
   theme?: "light" | "dark";
   baseOrigin?: string;
 }): string {
@@ -21,6 +23,13 @@ export function renderEmbedCardHtml(options: {
   const gapColor = gap == null ? muted : gap >= 0 ? (dark ? "#4cc38a" : "#126b3d") : dark ? "#ff7a6b" : "#b42318";
   const priceStr = fmtUsd(options.row?.tokenPriceUsd ?? options.headlineTokenPrice);
   const closeStr = fmtUsd(options.row?.lastStockClose ?? options.headlineClose);
+  const last = options.lastCall ?? null;
+  const titleHtml = last
+    ? `${escHtml(options.symbol)} <span class="wt-long">last </span>Monday call`
+    : `${escHtml(options.symbol)} implied <span class="wt-long">Monday </span>open`;
+  const subText = last
+    ? `${formatHumanDay(last.openDateEt)}: Solana at 04:00 ET · opened ${fmtPct(last.actualGapPct, 2, true)}`
+    : `Solana ${priceStr} · US close ${closeStr}`;
 
   return `<!doctype html>
 <html lang="en">
@@ -54,10 +63,10 @@ export function renderEmbedCardHtml(options: {
 <body>
   <div class="wt-card">
     <div class="wt-row">
-      <span class="wt-title wt-cut">${escHtml(options.symbol)} implied <span class="wt-long">Monday </span>open</span>
+      <span class="wt-title wt-cut">${titleHtml}</span>
       <span class="wt-gap">${escHtml(gapStr)}</span>
     </div>
-    <div class="wt-sub wt-cut">Solana ${escHtml(priceStr)} · US close ${escHtml(closeStr)}</div>
+    <div class="wt-sub wt-cut">${escHtml(subText)}</div>
     <div class="wt-row wt-sub">
       <a class="wt-cut" href="${escHtml(origin)}/stocks/${encodeURIComponent(options.symbol)}" target="_blank" rel="noopener">Weekend Tape · full tape</a>
       <span class="wt-src">Data by CoinGecko API</span>
