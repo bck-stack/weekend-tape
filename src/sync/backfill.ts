@@ -75,7 +75,9 @@ const LIVE_CANDLE_LOOKBACK_SEC = 8 * 86_400;
 export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<SyncRunRecord> {
   const startedAt = new Date(opts.nowMs ?? Date.now()).toISOString();
   const tokens = opts.tokens ?? TOKEN_UNIVERSE;
-  const maxPages = opts.maxPagesPerToken ?? 3;
+  // A full sync pages back to the pool's first candle (20 pages x 1,000 hours reaches mid-2024;
+  // the xStocks pools start between June 2025 and May 2026). Incremental runs need one page.
+  const maxPages = opts.maxPagesPerToken ?? 20;
   const preOpenHours = opts.preOpenHours ?? DEFAULT_PREOPEN_HOURS;
   const todayEt = formatUtcMsToEtDate(opts.nowMs ?? Date.now());
   const errors: string[] = [];
@@ -94,8 +96,9 @@ export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<Sy
 
   for (const underlying of uniqueUnderlyings) {
     try {
-      // A full sync rebuilds six months of history; the 15-minute refresh only needs recent bars.
-      const bars = await opts.yahoo.getDailyHistory(underlying, opts.full ? "6mo" : "3mo");
+      // A full sync rebuilds every weekend since the pools launched (June 2025); the 15-minute
+      // refresh only needs recent bars.
+      const bars = await opts.yahoo.getDailyHistory(underlying, opts.full ? "2y" : "3mo");
       await opts.store.upsertEquityBars(underlying, bars);
       equityByUnderlying.set(underlying, bars);
     } catch (err) {
@@ -178,7 +181,7 @@ export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<Sy
       const latestTs = await opts.store.getLatestOhlcvTimestamp(spec.symbol);
       const sinceSec =
         opts.full || latestTs === null
-          ? Math.floor(Date.now() / 1000) - maxPages * 1000 * 3600
+          ? Math.floor((opts.nowMs ?? Date.now()) / 1000) - maxPages * 1000 * 3600
           : Math.max(0, latestTs - 2 * 3600);
       const pages = opts.full || latestTs === null ? maxPages : 1;
 

@@ -93,16 +93,20 @@ export async function checkRefreshGap(store: Pick<TapeStore, "listSyncRuns">, no
   }
 }
 
-export async function runScheduledSync(env: Env, full = false) {
+export async function runScheduledSync(env: Env, full = false, symbols: string[] = []) {
   const store = createTapeStore(env.TAPE_DB);
   await checkRefreshGap(store);
   const { coingecko, yahoo, preOpenHours } = buildClients(env);
+  // A full rebuild of every pool's whole history does not fit one 60 s request, so it can be
+  // run one token at a time (?symbol=AAPLx).
+  const tokens = symbols.length > 0 ? TOKEN_UNIVERSE.filter((t) => symbols.includes(t.symbol)) : undefined;
   const run = await syncUniverseHistory({
     store,
     coingecko,
     yahoo,
     full,
     preOpenHours,
+    ...(tokens ? { tokens } : {}),
   });
   if (full) await clearComputedCache(env.TAPE_DB);
   try {
@@ -268,7 +272,8 @@ export async function handleRequest(
       return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
     }
     const full = url.searchParams.get("full") === "1";
-    const run = await runScheduledSync(env, full);
+    const symbols = url.searchParams.getAll("symbol").filter((sym) => TOKEN_UNIVERSE.some((t) => t.symbol === sym));
+    const run = await runScheduledSync(env, full, symbols);
     return Response.json({ ok: true, run });
   }
 
