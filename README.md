@@ -6,7 +6,8 @@
 
 - Solana's tokenized US stocks (`TSLAx`, `NVDAx`, `SPYx`, and peers) trade continuously on Raydium while US exchanges are shut (`Fri 16:00 ET -> Mon 09:30 ET`).
 - Weekend Tape measures how accurately those Solana pools price Monday's opening equity gap across four session checkpoints (`Fri 20:00 ET`, `Sun 18:00 ET` before CME futures reopen, `Mon 04:00 ET` before US pre-market, and `Mon 09:30 ET`), stripping out Friday's closing basis and flagging thin pools.
-- Across `19` shared weekends (`11` tracked pools), Solana already pointed the right way `62.5%` before Sunday futures reopened and `74.5%` before US pre-market (`1.43%` avg miss vs `1.95%` for guessing zero gap). Snapshot of 7 Dec 2026, after the Fri 4 – Mon 7 Dec weekend was scored (a bad one: 3 of 9 right); the live site re-scores after every weekend.
+- Across `<!--n:weekends-->75<!--/n-->` shared weekends (July 2025 to now, `11` tracked pools), Solana pointed the right way `<!--n:sun_rate-->60.8%<!--/n-->` before Sunday futures reopened and `<!--n:mon4_rate-->74.2%<!--/n-->` before US pre-market. On Sunday its average miss (`<!--n:sun_miss-->1.54%<!--/n-->`) is barely better than assuming no change (`<!--n:sun_zero-->1.61%<!--/n-->`); by `04:00 ET` Monday it misses `<!--n:less_miss-->30%<!--/n-->` less (`<!--n:mon4_miss-->1.13%<!--/n-->` vs `<!--n:mon4_zero-->1.62%<!--/n-->`). The weekend price earns its keep overnight, once futures trade. Numbers as of <!--n:asof-->9 Dec 2026<!--/n-->; the live site re-scores after every weekend.
+- **Sealed before the open:** after each checkpoint (`Fri 20:00`, `Sun 18:00`, `Mon 04:00 ET`) the readings are written to Solana as a Memo holding the SHA-256 of the exact JSON the site serves, before Monday's open, so nobody (us included) can tune a reading after seeing the open. Check one: `npm run verify-seal -- <transaction>`; every seal is listed on [`/monday`](https://weekend-tape.vercel.app/monday).
 - **Live link:** [weekend-tape.vercel.app](https://weekend-tape.vercel.app) (refreshed from CoinGecko every 15 minutes; hosting notes in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#production-hosting)).
 - **Monday Call:** [weekend-tape.vercel.app/monday](https://weekend-tape.vercel.app/monday): live countdown, Solana's implied Monday open per stock, last Monday scored against the real open, and the biggest gaps on record. Every judging criterion with its evidence: [`docs/JUDGES.md`](docs/JUDGES.md).
 - **Demo video:** pending final recording ([3-minute script](docs/DEMO.md)).
@@ -23,8 +24,8 @@
   ```
   Expected output summary:
   ```text
-   Test Files  20 passed (20)
-        Tests  142 passed (142)
+   Test Files  21 passed (21)
+        Tests  145 passed (145)
   ```
 - **Run live with your CoinGecko Analyst / Public key:**
   ```bash
@@ -34,18 +35,18 @@
   curl -X POST "http://127.0.0.1:8787/api/sync?full=1" -H "x-admin-token: $ADMIN_TOKEN"
   ```
 
-## When Did Solana Know? (Verified Across 18 Shared Weekends)
+## When Did Solana Know? (Verified Across <!--n:weekends-->75<!--/n--> Shared Weekends)
 
 Evaluating tokenized stocks right before `09:30 ET` mixes weekend price discovery with US pre-market copying (`04:00 ET`) and Sunday evening equity futures (`18:00 ET`). Measuring 4h volume-weighted average prices adjusted for Friday's closing basis at each session boundary isolates **true weekend pricing** across 9 liquid Solana pools:
 
 | Checkpoint | Direction Right | Solana Avg Miss | "No Change" Guess Miss | Shared Weekends |
 | --- | --- | --- | --- | --- |
-| **Fri 20:00 ET** *(after-hours over)* | **67.7%** (`109/161`) | `1.83%` | `1.95%` | `19` |
-| **Sun 18:00 ET** *(before futures reopen)* | **62.5%** (`100/160`) | `1.78%` | `1.92%` | `19` |
-| **Mon 04:00 ET** *(before pre-market)* | **74.5%** (`120/161`) | `1.43%` | `1.95%` | `19` |
-| **Mon 09:30 ET** *(open; pre-market known)* | **82.6%** (`133/161`) | `0.74%` | `1.95%` | `19` |
+| **Fri 20:00 ET** *(after-hours over)* | **<!--n:fri_rate-->59.3%<!--/n-->** (`<!--n:fri_hits-->248/418<!--/n-->`) | `<!--n:fri_miss-->1.61%<!--/n-->` | `<!--n:fri_zero-->1.62%<!--/n-->` | `<!--n:fri_weekends-->75<!--/n-->` |
+| **Sun 18:00 ET** *(before futures reopen)* | **<!--n:sun_rate-->60.8%<!--/n-->** (`<!--n:sun_hits-->253/416<!--/n-->`) | `<!--n:sun_miss-->1.54%<!--/n-->` | `<!--n:sun_zero-->1.61%<!--/n-->` | `<!--n:sun_weekends-->75<!--/n-->` |
+| **Mon 04:00 ET** *(before pre-market)* | **<!--n:mon4_rate-->74.2%<!--/n-->** (`<!--n:mon4_hits-->310/418<!--/n-->`) | `<!--n:mon4_miss-->1.13%<!--/n-->` | `<!--n:mon4_zero-->1.62%<!--/n-->` | `<!--n:mon4_weekends-->75<!--/n-->` |
+| *Mon 09:30 ET (reference: includes US pre-market)* | <!--n:open_rate-->84.0%<!--/n--> (`<!--n:open_hits-->353/420<!--/n-->`) | `<!--n:open_miss-->0.62%<!--/n-->` | `<!--n:open_zero-->1.61%<!--/n-->` | `<!--n:open_weekends-->76<!--/n-->` |
 
-*Weekends are shared across stocks, so treat this as 19 shared weekends (with Wilson 95% confidence intervals reported in the UI), not 161 independent tests.*
+*Weekends are shared across stocks, so treat this as <!--n:weekends-->75<!--/n--> shared weekends (with Wilson 95% confidence intervals reported in the UI), not <!--n:pairs-->418<!--/n--> independent tests.*
 
 ![Weekend Tape Leaderboard Desktop](docs/screenshots/dashboard-desktop.png)
 
@@ -62,6 +63,8 @@ Solana serves as the 24/7 continuous price-discovery venue for tokenized US equi
 
 - **Primary Track (xStocks on Raydium CLMM):** 9 high-liquidity pools (`NVDAx`, `CRCLx`, `TSLAx`, `SPYx`, `GOOGLx`, `METAx`, `COINx`, `MSTRx`, `AAPLx`; `$310K`–`$2.54M` observed liquidity).
 - **Ondo tokens (`NVDAon`, `TSLAon`):** also tracked, but their Solana pools are too thin to price reliably today, so every page shows "No reliable pool price" for them instead of a number (any basis beyond ±20% or reserve under $5,000 is flagged, not shown).
+
+- **Pre-open seals on Solana:** after each checkpoint passes, the refresh job writes `weekend-tape:v1:<weekend>:<checkpoint>:<sha256>` to Solana devnet with the Memo program, signed with WebCrypto Ed25519 (no SDK) and only while Monday's open is still ahead ([`src/seal/weekendSeal.ts`](src/seal/weekendSeal.ts)). The hashed JSON is served byte for byte at `/api/seals/<weekend>/<checkpoint>.json`; `npm run verify-seal -- <transaction>` reads the memo from a public RPC, recomputes the hash and checks the block time against the open.
 
 All verified mint addresses and pool addresses are cataloged in [`docs/UNIVERSE.md`](docs/UNIVERSE.md).
 
@@ -93,7 +96,7 @@ curl -X POST "http://127.0.0.1:8787/api/sync?full=1" -H "x-admin-token: $ADMIN_T
 
 ## Honest Limits
 
-- **~6 months of hourly Solana history:** CoinGecko Onchain hourly pagination currently yields ~18 distinct weekends per pool (`151`–`152` primary pairs), and weekends are shared market events across stocks rather than independent trials.
+- **History starts with each pool:** a full sync pages CoinGecko's hourly candles back to each pool's first candle (`AAPLx` and `GOOGLx` from June–July 2025, `TSLAx`, `SPYx` and `CRCLx` from February 2026, `NVDAx` from May 2026), so the stocks have different sample lengths; weekends are shared market events across stocks rather than independent trials.
 - **Universe size:** Covers the 9 liquid Raydium CLMM xStocks pools (`$310K`–`$2.54M` liquidity) plus 2 sparse Ondo Manifest pools (`NVDAon`, `TSLAon`) for contrast; illiquid meme tickers like `bTSLA` are excluded.
 - **Reserve-based slippage model:** Weekend `$1,000` / `$10,000` order impacts are estimated from CoinGecko `reserve_in_usd` (`L = reserve / 2`) rather than real-time Jupiter CLMM tick routing.
 - **Small event-study sample (`4` catalysts):** The `/events` reaction-speed study covers only `4` out-of-session 2026 catalysts (2 after-hours earnings, 2 pre-market BLS macro releases; intraday releases like FOMC are excluded) and is descriptive rather than statistically powered.
