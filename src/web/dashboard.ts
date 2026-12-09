@@ -36,7 +36,7 @@ const SHORT_CP_SUBS: Record<CheckpointId, string> = {
   fri_after_hours: "After-hours over",
   sun_pre_futures: "Before futures open",
   mon_pre_market: "Before pre-market",
-  mon_pre_open: "Market opens",
+  mon_pre_open: "Includes US pre-market",
 };
 
 function renderWhenDidSolanaKnowSvg(checkpoints: CheckpointSummary[]): string {
@@ -61,7 +61,7 @@ function renderWhenDidSolanaKnowSvg(checkpoints: CheckpointSummary[]): string {
         cp.checkpoint === "mon_pre_market"
           ? "#126b3d"
           : cp.checkpoint === "sun_pre_futures"
-            ? "#0f5c4d"
+            ? "#8a9590"
             : "#4e7a71";
 
       const pctText = cp.hitRate != null ? `${(cp.hitRate * 100).toFixed(1)}%` : "N/A";
@@ -114,7 +114,7 @@ function renderWhenDidSolanaKnowSvg(checkpoints: CheckpointSummary[]): string {
           cp.checkpoint === "mon_pre_market"
             ? "#126b3d"
             : cp.checkpoint === "mon_pre_open"
-              ? "#0f5c4d"
+              ? "#8a9590"
               : "#4e7a71";
         const missText =
           cp.avgMissPct != null && cp.noChangeGuessMissPct != null
@@ -180,7 +180,7 @@ function renderScatterSvg(observations: WeekendGapObservation[]): string {
     <rect x="${padL}" y="${padT}" width="${innerW}" height="${innerH}" fill="#fbfaf7" stroke="#dad5c9" />
     <line x1="${zeroX.toFixed(1)}" y1="${padT}" x2="${zeroX.toFixed(1)}" y2="${padT + innerH}" stroke="#b9b2a4" stroke-dasharray="3,3" />
     <line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${padL + innerW}" y2="${zeroY.toFixed(1)}" stroke="#b9b2a4" stroke-dasharray="3,3" />
-    <line x1="${sx(-bound).toFixed(1)}" y1="${sy(-bound).toFixed(1)}" x2="${sx(bound).toFixed(1)}" y2="${sy(bound).toFixed(1)}" stroke="#0f5c4d" stroke-width="1.5" stroke-dasharray="5,4" />
+    <line x1="${sx(-bound).toFixed(1)}" y1="${sy(-bound).toFixed(1)}" x2="${sx(bound).toFixed(1)}" y2="${sy(bound).toFixed(1)}" stroke="#8a9590" stroke-width="1.5" stroke-dasharray="5,4" />
     ${dots}
     <text x="${padL + 6}" y="${padT + 14}" font-size="11" fill="#525866">Diagonal: Solana matched Monday's exact opening gap</text>
     <text x="${padL}" y="${h - 10}" font-size="11" fill="#525866">-${labelStep}</text>
@@ -233,7 +233,11 @@ export function renderDashboardPage(input: DashboardRenderInput): string {
 
   const heroNarrative =
     sunCp?.hitRate != null && monEarlyCp?.hitRate != null
-      ? `Before futures reopened on Sunday evening, Solana pointed the right way ${(sunCp.hitRate * 100).toFixed(0)}% of the time (${sunCp.hits}/${sunCp.pairCount}). By 04:00 ET Monday — before any US pre-market — it was ${(monEarlyCp.hitRate * 100).toFixed(0)}% (${monEarlyCp.hits}/${monEarlyCp.pairCount}).`
+      ? `Before futures reopened on Sunday evening, Solana pointed the right way ${(sunCp.hitRate * 100).toFixed(0)}% of the time (${sunCp.hits}/${sunCp.pairCount}). By 04:00 ET Monday — before any US pre-market — it was ${(monEarlyCp.hitRate * 100).toFixed(0)}% (${monEarlyCp.hits}/${monEarlyCp.pairCount}).${
+          sunCp.avgMissPct != null && sunCp.noChangeGuessMissPct != null && monEarlyCp.avgMissPct != null && monEarlyCp.noChangeGuessMissPct != null && monEarlyCp.noChangeGuessMissPct > 0
+            ? ` On Sunday its average miss (${(sunCp.avgMissPct * 100).toFixed(2)}%) is barely better than assuming no change (${(sunCp.noChangeGuessMissPct * 100).toFixed(2)}%); by 04:00 ET it misses ${Math.round((1 - monEarlyCp.avgMissPct / monEarlyCp.noChangeGuessMissPct) * 100)}% less. The weekend price earns its keep overnight, once futures trade.`
+            : ""
+        }`
       : "Run background sync to populate weekend price-discovery checkpoints across all tracked Solana pools.";
 
   const sortedSummaries = [...input.summaries].sort((a, b) => {
