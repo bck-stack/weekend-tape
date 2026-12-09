@@ -579,7 +579,38 @@ export function renderHourByHourSection(curve: HourlyCurve | null): string {
           <span><a href="/api/curve">Data (JSON)</a> · Data by CoinGecko API</span>
         </div>
       </div>
+      ${renderRobustnessTable(curve)}
     </section>`;
+}
+
+const LEAD_LABELS: Record<number, string> = {
+  45: "Saturday 12:00 ET",
+  21: "Sunday 12:00 ET, before futures",
+  5: "Monday 04:00 ET",
+  0: "Monday 09:00 ET, last hour",
+};
+
+/** "Is it luck?": the gain at four moments with a 95% range from resampling whole weekends. */
+export function renderRobustnessTable(curve: HourlyCurve): string {
+  const rows = curve.robustness ?? [];
+  if (rows.length === 0) return "";
+  const pct = (x: number | null) => (x == null ? "–" : `${x >= 0 ? "" : "−"}${Math.abs(Math.round(x * 100))}%`);
+  const verdict = (r: { gainLow: number; gainHigh: number }) =>
+    r.gainLow > 0 ? "Real: even the low end is a smaller miss" : r.gainHigh < 0 ? "Worse than no change" : "Cannot be told apart from no change";
+  const body = rows
+    .map(
+      (r) =>
+        `<tr><td>${escHtml(LEAD_LABELS[r.hoursBeforeOpen] ?? `${r.hoursBeforeOpen} h before the open`)}</td><td class="num"><strong>${pct(r.gain)}</strong></td><td class="num">${pct(r.gainLow)} to ${pct(r.gainHigh)}</td><td class="num">${r.weekendsBetter} of ${r.weekends}</td><td class="num">${pct(r.earlierHalfGain)} · ${pct(r.laterHalfGain)}</td><td>${verdict(r)}</td></tr>`
+    )
+    .join("");
+  return `<div class="robust" style="margin-top:14px;">
+        <h3 style="margin:0 0 4px;font-size:1rem;">Is it luck?</h3>
+        <p class="muted" style="margin:0 0 8px;">Smaller miss than "nothing changes", with a 95% range from 2,000 resamples of whole weekends (stocks on the same weekend move together, so they are never split). The last column repeats the test on the earlier and the later half of the weekends: a rule that only fit the past would fade in the later half.</p>
+        <div class="tbl-scroll"><table class="robust-table">
+          <tr><th>Reading taken</th><th>Smaller miss</th><th>95% range</th><th>Weekends it did better</th><th>Earlier half · later half</th><th></th></tr>
+          ${body}
+        </table></div>
+      </div>`;
 }
 
 export function renderHourByHourSvg(curve: HourlyCurve): string {

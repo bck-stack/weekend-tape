@@ -246,7 +246,7 @@ const CURVE_CACHE_SECONDS = 6 * 60 * 60;
  * cached for six hours (the result changes only when a weekend is graded on Monday).
  */
 async function loadHourlyCurve(env: Env, store: TapeStore): Promise<HourlyCurve> {
-  return cachedResult(env.TAPE_DB, "curve:v2", CURVE_CACHE_SECONDS, async () => {
+  return cachedResult(env.TAPE_DB, "curve:v3", CURVE_CACHE_SECONDS, async () => {
     const gaps = await store.listWeekendGaps({ checkpoint: "mon_pre_open" });
     const symbols = [...new Set(gaps.filter((g) => g.issuer === "xStocks").map((g) => g.symbol))];
     const earliest = gaps.reduce((m, g) => Math.min(m, g.closeUtcMs), Number.POSITIVE_INFINITY);

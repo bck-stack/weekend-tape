@@ -307,6 +307,11 @@ export function renderPageShell(options: {
       padding: 14px 16px;
       margin-bottom: 22px;
     }
+    .tbl-scroll { overflow-x: auto; }
+    .robust-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    .robust-table th { text-align: left; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted, #6b7280); padding: 6px 8px; border-bottom: 1px solid var(--border, #e5e7eb); }
+    .robust-table td { padding: 8px; border-bottom: 1px solid var(--border, #e5e7eb); white-space: nowrap; }
+    .robust-table td.num { font-variant-numeric: tabular-nums; }
     .chart-caption {
       display: flex;
       flex-wrap: wrap;

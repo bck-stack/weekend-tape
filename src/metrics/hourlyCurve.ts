@@ -17,11 +17,78 @@ export interface CurvePoint {
   hitRate: number | null; // sign of the implied gap matches the real gap (real gap ≠ 0, implied ≠ 0)
 }
 
+/** Is the gain at one lead real or luck? Weekends are resampled whole, since stocks move together. */
+export interface LeadRobustness {
+  hoursBeforeOpen: number;
+  weekends: number;
+  /** 1 - avg miss / no-change miss (0.3 = 30% smaller miss). */
+  gain: number;
+  /** 95% range of the gain over 2,000 resamples of whole weekends (fixed seed, so it repeats). */
+  gainLow: number;
+  gainHigh: number;
+  /** Weekends where the weekend price missed less than "nothing changes", summed over its stocks. */
+  weekendsBetter: number;
+  /** The same gain on the earlier half of the weekends and on the later half, in time order. */
+  earlierHalfGain: number | null;
+  laterHalfGain: number | null;
+}
+
 export interface HourlyCurve {
   generatedAt: string;
   weekends: number;
   pairs: number;
   points: CurvePoint[]; // from the longest lead to 0, step 1 hour
+  robustness?: LeadRobustness[];
+}
+
+/** Leads checked for robustness: Saturday noon, Sunday noon (before futures), 04:00 ET Monday, last hour. */
+export const ROBUSTNESS_LEADS = [45, 21, 5, 0];
+const BOOTSTRAP_RUNS = 2000;
+
+/** Small deterministic generator (mulberry32), so the published range is reproducible. */
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** perWeekend: [miss sum, no-change sum] per weekend, in time order. */
+export function leadRobustness(hoursBeforeOpen: number, perWeekend: Array<[number, number]>): LeadRobustness | null {
+  const n = perWeekend.length;
+  if (n < 6) return null;
+  const gainOf = (rows: Array<[number, number]>) => {
+    const miss = rows.reduce((s, r) => s + r[0], 0);
+    const zero = rows.reduce((s, r) => s + r[1], 0);
+    return zero > 0 ? 1 - miss / zero : null;
+  };
+  const gain = gainOf(perWeekend);
+  if (gain === null) return null;
+  const rand = rng(20261209 + hoursBeforeOpen);
+  const draws: number[] = [];
+  for (let i = 0; i < BOOTSTRAP_RUNS; i++) {
+    const sample: Array<[number, number]> = [];
+    for (let j = 0; j < n; j++) sample.push(perWeekend[Math.floor(rand() * n)]);
+    const g = gainOf(sample);
+    if (g !== null) draws.push(g);
+  }
+  draws.sort((a, b) => a - b);
+  const q = (p: number) => draws[Math.min(draws.length - 1, Math.max(0, Math.floor(p * draws.length)))];
+  const half = Math.floor(n / 2);
+  return {
+    hoursBeforeOpen,
+    weekends: n,
+    gain,
+    gainLow: q(0.025),
+    gainHigh: q(0.975),
+    weekendsBetter: perWeekend.filter((r) => r[0] < r[1]).length,
+    earlierHalfGain: gainOf(perWeekend.slice(0, half)),
+    laterHalfGain: gainOf(perWeekend.slice(half)),
+  };
 }
 
 /** Standard weekend: Friday 16:00 ET to Monday 09:30 ET. */
@@ -68,6 +135,8 @@ export function computeHourlyCurve(
     return true;
   });
   const sum = Array.from({ length: maxHours + 1 }, () => ({ n: 0, miss: 0, zero: 0, hits: 0, signed: 0 }));
+  // Per lead and weekend: [miss sum, no-change sum, Monday open], for the robustness check.
+  const byWeekend = new Map<number, Map<string, [number, number, number]>>(ROBUSTNESS_LEADS.map((h) => [h, new Map()]));
   const windows = new Set<string>();
   for (const o of rows) {
     const candles = candlesBySymbol.get(o.symbol);
@@ -85,6 +154,13 @@ export function computeHourlyCurve(
       s.n += 1;
       s.miss += Math.abs(implied - o.actualGapPct);
       s.zero += Math.abs(o.actualGapPct);
+      const wk = byWeekend.get(h);
+      if (wk) {
+        const cur = wk.get(o.windowId) ?? [0, 0, o.openUtcMs];
+        cur[0] += Math.abs(implied - o.actualGapPct);
+        cur[1] += Math.abs(o.actualGapPct);
+        wk.set(o.windowId, cur);
+      }
       if (o.actualGapPct !== 0 && implied !== 0) {
         s.signed += 1;
         if (Math.sign(implied) === Math.sign(o.actualGapPct)) s.hits += 1;
@@ -103,11 +179,17 @@ export function computeHourlyCurve(
       hitRate: s.signed ? s.hits / s.signed : null,
     });
   }
+  const robustness = ROBUSTNESS_LEADS.flatMap((h) => {
+    const rowsForLead = [...(byWeekend.get(h)?.values() ?? [])].sort((a, b) => a[2] - b[2]).map((r) => [r[0], r[1]] as [number, number]);
+    const r = leadRobustness(h, rowsForLead);
+    return r ? [r] : [];
+  });
   return {
     generatedAt: new Date(opts.nowMs ?? Date.now()).toISOString(),
     weekends: windows.size,
     pairs: rows.filter((o) => candlesBySymbol.get(o.symbol)?.length).length,
     points,
+    robustness,
   };
 }
 

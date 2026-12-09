@@ -59,3 +59,22 @@ describe("hour-by-hour section", () => {
     expect(renderHourByHourSection(null)).toBe("");
   });
 });
+
+describe("is it luck", () => {
+  it("gives a weekend-resampled range that is repeatable and catches a gain that is not there", async () => {
+    const { leadRobustness } = await import("../src/metrics/hourlyCurve");
+    // 20 weekends where the weekend price halves the miss: the whole range stays above zero.
+    const real = Array.from({ length: 20 }, (_, i) => [0.5 + (i % 3) * 0.1, 1 + (i % 4) * 0.2] as [number, number]);
+    const a = leadRobustness(5, real)!;
+    expect(a.gain).toBeGreaterThan(0.3);
+    expect(a.gainLow).toBeGreaterThan(0);
+    expect(a.weekendsBetter).toBe(20);
+    expect(leadRobustness(5, real)).toEqual(a); // fixed seed
+    // Half the weekends better, half worse by the same amount: the range spans zero.
+    const coin = Array.from({ length: 20 }, (_, i) => (i % 2 ? [0.5, 1] : [1.5, 1]) as [number, number]);
+    const b = leadRobustness(21, coin)!;
+    expect(b.gainLow).toBeLessThan(0);
+    expect(b.gainHigh).toBeGreaterThan(0);
+    expect(leadRobustness(5, real.slice(0, 4))).toBeNull();
+  });
+});
