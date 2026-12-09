@@ -1,3 +1,4 @@
+import type { HourlyCurve } from "../metrics/hourlyCurve.js";
 import {
   CHECKPOINT_IDS,
   isBasisPlausible,
@@ -23,6 +24,8 @@ export interface DashboardRenderInput {
   live: LiveTapeSnapshot;
   lastSync: SyncRunRecord | null;
   latestNoteWindowId: string | null;
+  /** Hour-by-hour miss curve (cached; null when not computed yet). */
+  curve?: HourlyCurve | null;
 }
 
 const SHORT_CP_NAMES: Record<CheckpointId, string> = {
@@ -323,6 +326,7 @@ export function renderDashboardPage(input: DashboardRenderInput): string {
     <p class="lead">
       Weekend Tape shows how much of Monday's opening gap you could already see on Solana — and when. Every read stops before the selected US session boundary and is judged against Wall Street's Monday open across ${qualifiedPrimary.length} liquid pools.
     </p>
+    ${renderHourByHourSection(input.curve ?? null)}
     ${windowStatusBanner}
     ${emptyStateNotice}
 
@@ -549,4 +553,76 @@ export function renderLiveTapePage(live: LiveTapeSnapshot): string {
     activeNav: "live",
     bodyHtml,
   });
+}
+
+/** Improvement over the no-change guess at a lead (hours before Monday's open), as a share. */
+function curveGain(curve: HourlyCurve, h: number): number | null {
+  const p = curve.points.find((x) => x.hoursBeforeOpen === h);
+  return p && p.noChangeMissPct > 0 ? 1 - p.avgMissPct / p.noChangeMissPct : null;
+}
+
+export function renderHourByHourSection(curve: HourlyCurve | null): string {
+  if (!curve || curve.points.length < 10) return "";
+  const pct = (x: number | null) => (x == null ? "–" : `${Math.round(x * 100)}%`);
+  // Leads in whole hours: Sun 18:00 ET is 15.5 h before Mon 09:30 ET; the bucket 15 is the first
+  // full hour after futures reopen. Mon 04:00 ET is 5.5 h before; the bucket 5 is the first after it.
+  const friToSun = curve.points.filter((p) => p.hoursBeforeOpen >= 16);
+  const maxFlat = Math.max(...friToSun.map((p) => Math.abs(1 - p.avgMissPct / p.noChangeMissPct)));
+  const sentence = `From Friday's close until CME futures reopen on Sunday at 18:00 ET, Solana's weekend price misses Monday's open by as much as simply assuming nothing changes (within ${Math.round(maxFlat * 100)}% either way, every hour). Once futures trade it starts to learn: by 04:00 ET Monday it misses ${pct(curveGain(curve, 5))} less, and in the last hour before the open ${pct(curveGain(curve, 0))} less.`;
+  return `<section class="card" aria-labelledby="hbh-h" style="margin:18px 0;">
+      <h2 id="hbh-h" style="margin-top:0;">What Solana knows, hour by hour</h2>
+      <p class="lead" style="margin-bottom:10px;"><strong>${escHtml(sentence)}</strong></p>
+      <div class="chart-box">
+        ${renderHourByHourSvg(curve)}
+        <div class="chart-caption">
+          <span>${curve.weekends} weekends · ${curve.pairs} weekend × stock readings (xStocks pools) · each hour uses only candles finished by that hour</span>
+          <span><a href="/api/curve">Data (JSON)</a> · Data by CoinGecko API</span>
+        </div>
+      </div>
+    </section>`;
+}
+
+export function renderHourByHourSvg(curve: HourlyCurve): string {
+  const w = 760;
+  const h = 300;
+  const padL = 52;
+  const padR = 16;
+  const padT = 18;
+  const padB = 46;
+  const iw = w - padL - padR;
+  const ih = h - padT - padB;
+  const maxLead = Math.max(...curve.points.map((p) => p.hoursBeforeOpen));
+  const maxY = Math.max(...curve.points.map((p) => Math.max(p.avgMissPct, p.noChangeMissPct))) * 1.15;
+  const sx = (lead: number) => padL + ((maxLead - lead) / maxLead) * iw;
+  const sy = (v: number) => padT + ih - (v / maxY) * ih;
+  const line = (key: "avgMissPct" | "noChangeMissPct") =>
+    curve.points.map((p) => `${sx(p.hoursBeforeOpen).toFixed(1)},${sy(p[key]).toFixed(1)}`).join(" ");
+  const marker = (lead: number, label: string, anchor: "start" | "end") => {
+    const x = sx(lead);
+    return `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + ih}" stroke="#8a9590" stroke-dasharray="4,4" />
+    <text x="${(anchor === "start" ? x + 5 : x - 5).toFixed(1)}" y="${padT + 12}" font-size="11" fill="#3b4250" text-anchor="${anchor}">${escHtml(label)}</text>`;
+  };
+  const yTicks = [0, 0.5, 1, 1.5].filter((t) => t / 100 <= maxY).map((t) => {
+    const y = sy(t / 100);
+    return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${padL + iw}" y2="${y.toFixed(1)}" stroke="#ece8df" />
+    <text x="${padL - 8}" y="${(y + 4).toFixed(1)}" font-size="11" fill="#525866" text-anchor="end">${t}%</text>`;
+  }).join("");
+  const xLabels: Array<[number, string]> = [[65.5, "Fri 16:00"], [41.5, "Sat 16:00"], [17.5, "Sun 16:00"], [0, "Mon 09:30"]];
+  const xTicks = xLabels
+    .filter(([lead]) => lead <= maxLead + 0.5)
+    .map(([lead, label]) => `<text x="${sx(Math.min(lead, maxLead)).toFixed(1)}" y="${padT + ih + 18}" font-size="11" fill="#525866" text-anchor="${lead === 0 ? "end" : lead >= maxLead ? "start" : "middle"}">${label} ET</text>`)
+    .join("");
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Average miss of Solana's weekend price against Monday's open, hour by hour, next to the no-change guess">
+    <rect x="${padL}" y="${padT}" width="${iw}" height="${ih}" fill="#fbfaf7" stroke="#dad5c9" />
+    ${yTicks}
+    ${marker(15.5, "CME futures reopen", "end")}
+    ${marker(5.5, "04:00 ET", "end")}
+    <polyline fill="none" stroke="#9aa0aa" stroke-width="2" stroke-dasharray="6,4" points="${line("noChangeMissPct")}" />
+    <polyline fill="none" stroke="#0f5c4d" stroke-width="2.6" points="${line("avgMissPct")}" />
+    ${xTicks}
+    <text x="${padL + 8}" y="${padT + ih - 10}" font-size="11" fill="#0f5c4d" font-weight="600">Solana's weekend price</text>
+    <text x="${padL + 8}" y="${(sy(curve.points[0].noChangeMissPct) - 8).toFixed(1)}" font-size="11" fill="#6b7280">"Nothing changes" guess</text>
+    <text x="14" y="${padT + ih / 2}" font-size="11" fill="#16181d" font-weight="600" transform="rotate(-90 14 ${padT + ih / 2})" text-anchor="middle">Avg miss vs Monday open</text>
+    <text x="${padL + iw / 2}" y="${h - 6}" font-size="11" fill="#16181d" font-weight="600" text-anchor="middle">Weekend time (ET)</text>
+  </svg>`;
 }

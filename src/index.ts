@@ -1,3 +1,5 @@
+import type { OhlcvCandle } from "./coingecko/client.js";
+import { computeHourlyCurve, type HourlyCurve } from "./metrics/hourlyCurve.js";
 import { renderMondayBoardPage, scoreLastMonday, weekendPath, type SealView, type WeekendPathPoint } from "./web/mondayBoard.js";
 import { createSealStore, explorerUrl, sealDueCheckpoints, type StoredSeal } from "./seal/weekendSeal.js";
 import * as Sentry from "@sentry/cloudflare";
@@ -237,6 +239,27 @@ async function loadOvernightStudy(env: Env, store: TapeStore) {
   );
 }
 
+const CURVE_CACHE_SECONDS = 6 * 60 * 60;
+
+/**
+ * Hour-by-hour miss curve. It reads every stored hourly candle of the xStocks pools, so it is
+ * cached for six hours (the result changes only when a weekend is graded on Monday).
+ */
+async function loadHourlyCurve(env: Env, store: TapeStore): Promise<HourlyCurve> {
+  return cachedResult(env.TAPE_DB, "curve:v2", CURVE_CACHE_SECONDS, async () => {
+    const gaps = await store.listWeekendGaps({ checkpoint: "mon_pre_open" });
+    const symbols = [...new Set(gaps.filter((g) => g.issuer === "xStocks").map((g) => g.symbol))];
+    const earliest = gaps.reduce((m, g) => Math.min(m, g.closeUtcMs), Number.POSITIVE_INFINITY);
+    const since = Number.isFinite(earliest) ? Math.floor(earliest / 1000) - 7 * 86_400 : undefined;
+    const candles = new Map<string, OhlcvCandle[]>();
+    for (const sym of symbols) {
+      const c = await store.getTokenOhlcv(sym, since);
+      candles.set(sym, [...c].sort((a, b) => a.timestampSec - b.timestampSec));
+    }
+    return computeHourlyCurve(gaps, candles);
+  });
+}
+
 async function loadLeaderboardData(store: TapeStore, checkpoint: CheckpointId) {
   const storedTokens = await store.listTokens();
   const tokenMap = new Map(storedTokens.map((t) => [t.symbol, t]));
@@ -342,6 +365,10 @@ export async function handleRequest(
     return Response.json(live);
   }
 
+  if (url.pathname === "/api/curve") {
+    return Response.json(await loadHourlyCurve(env, store), { headers: { "Cache-Control": "public, max-age=900" } });
+  }
+
   if (url.pathname === "/api/leaderboard") {
     const cp = parseCheckpointParam(url.searchParams.get("checkpoint"));
     const { summaries, checkpointSummaries } = await loadLeaderboardSummary(env, store, cp);
@@ -396,6 +423,10 @@ export async function handleRequest(
         lastSync: runs[0] ?? null,
         latestNoteWindowId: notes[0]?.windowId ?? live.lastCompletedWindowId ?? null,
         origin: url.origin,
+        curve: await loadHourlyCurve(env, store).catch((caught) => {
+          captureError(caught, "index.ts:curve", "warning");
+          return null;
+        }),
       }),
       { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }
     );
