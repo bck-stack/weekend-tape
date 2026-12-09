@@ -21,3 +21,6 @@ runs/*/raw/
 
 .vercel
 .env*
+
+# devnet key that pays for the pre-open seals (also in Vercel env SEAL_SECRET_KEY)
+.seal-key.local

@@ -1,4 +1,5 @@
-import { renderMondayBoardPage, scoreLastMonday, weekendPath, type WeekendPathPoint } from "./web/mondayBoard.js";
+import { renderMondayBoardPage, scoreLastMonday, weekendPath, type SealView, type WeekendPathPoint } from "./web/mondayBoard.js";
+import { createSealStore, explorerUrl, sealDueCheckpoints, type StoredSeal } from "./seal/weekendSeal.js";
 import * as Sentry from "@sentry/cloudflare";
 import { CoinGeckoClient, type CoinGeckoMode } from "./coingecko/client.js";
 import { NYSE_CALENDAR_SOURCE_URL } from "./market/calendar.js";
@@ -40,9 +41,39 @@ export interface Env {
   STOCK_DATA_PROVIDER?: string;
   WEEKEND_WINDOW_HOURS?: string;
   ADMIN_TOKEN?: string;
+  /** 64-byte Solana secret key (base58 or JSON array) that pays for the pre-open Memo seals. */
+  SEAL_SECRET_KEY?: string;
+  /** Solana RPC for the seals; devnet unless set. */
+  SEAL_RPC_URL?: string;
 }
 
 const DEFAULT_LEADERBOARD_CHECKPOINT: CheckpointId = "mon_pre_market";
+
+function sealView(r: StoredSeal, origin: string): SealView {
+  let readings = 0;
+  let mondayOpenUtc = r.checkpointUtc;
+  let checkpointLabel: string = r.checkpoint;
+  try {
+    const p = JSON.parse(r.payload) as { readings?: unknown[]; window?: { mondayOpenUtc?: string }; checkpointLabel?: string };
+    readings = p.readings?.length ?? 0;
+    mondayOpenUtc = p.window?.mondayOpenUtc ?? mondayOpenUtc;
+    checkpointLabel = p.checkpointLabel ?? checkpointLabel;
+  } catch {
+    // a stored payload is always valid JSON; keep the defaults if not
+  }
+  return {
+    windowId: r.windowId,
+    checkpointLabel,
+    checkpointUtc: r.checkpointUtc,
+    sealedAt: r.sealedAt,
+    mondayOpenUtc,
+    signature: r.signature,
+    explorerUrl: explorerUrl(r.signature, r.network),
+    sha256: r.sha256,
+    payloadUrl: `${origin}/api/seals/${r.windowId}/${r.checkpoint}.json`,
+    readings,
+  };
+}
 
 function parseCheckpointParam(raw: string | null): CheckpointId {
   if (raw && (CHECKPOINT_IDS as string[]).includes(raw)) {
@@ -109,6 +140,17 @@ export async function runScheduledSync(env: Env, full = false, symbols: string[]
     ...(tokens ? { tokens } : {}),
   });
   if (full) await clearComputedCache(env.TAPE_DB);
+  try {
+    await sealDueCheckpoints({
+      store,
+      seals: createSealStore(env.TAPE_DB),
+      secretKey: env.SEAL_SECRET_KEY,
+      rpcUrl: env.SEAL_RPC_URL,
+      preOpenHours,
+    });
+  } catch (caught) {
+    captureError(caught, "index.ts:seal", "error");
+  }
   try {
     await generateAndStoreMondayNote({ store });
   } catch (caught) {
@@ -275,6 +317,24 @@ export async function handleRequest(
     const symbols = url.searchParams.getAll("symbol").filter((sym) => TOKEN_UNIVERSE.some((t) => t.symbol === sym));
     const run = await runScheduledSync(env, full, symbols);
     return Response.json({ ok: true, run });
+  }
+
+  if (url.pathname === "/api/seals") {
+    const sealStore = createSealStore(env.TAPE_DB);
+    const wid = url.searchParams.get("window");
+    const rows = wid ? await sealStore.listForWindow(wid) : await sealStore.listRecent(30);
+    return Response.json({ ok: true, seals: rows.map((r) => ({ ...sealView(r, url.origin), memo: r.memo, network: r.network })) });
+  }
+
+  const sealMatch = url.pathname.match(/^\/api\/seals\/([0-9-]+)\/([a-z_]+)\.json$/);
+  if (sealMatch) {
+    const row = await createSealStore(env.TAPE_DB).get(`${sealMatch[1]}:${sealMatch[2]}`);
+    if (!row) return Response.json({ ok: false, error: "No seal for that weekend and checkpoint" }, { status: 404 });
+    // Served byte for byte as hashed, so sha256(body) equals the hash in the Solana memo.
+    return new Response(row.payload, {
+      status: 200,
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=300" },
+    });
   }
 
   if (url.pathname === "/api/live") {
@@ -484,7 +544,18 @@ export async function handleRequest(
       const candles = await store.getTokenOhlcv(obs.symbol, Math.floor(obs.closeUtcMs / 1000) - 3600);
       paths[obs.symbol] = weekendPath(candles, obs);
     }
-    return new Response(renderMondayBoardPage(live, url.origin, Date.now(), allGaps, paths), {
+    const sealStore = createSealStore(env.TAPE_DB);
+    const scoredId = scoreLastMonday(live)?.windowId;
+    const sealRows: StoredSeal[] = [];
+    try {
+      for (const wid of [live.window.id, scoredId]) {
+        if (wid && !sealRows.some((r) => r.windowId === wid)) sealRows.push(...(await sealStore.listForWindow(wid)));
+      }
+    } catch (caught) {
+      captureError(caught, "index.ts:seal-list", "warning");
+    }
+    const sealViews: SealView[] = sealRows.map((r) => sealView(r, url.origin));
+    return new Response(renderMondayBoardPage(live, url.origin, Date.now(), allGaps, paths, sealViews), {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" },
     });

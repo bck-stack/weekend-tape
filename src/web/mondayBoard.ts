@@ -245,12 +245,55 @@ function biggestCallsHtml(calls: BigCall[]): string {
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:16px;">${cards}</div>`;
 }
 
+export interface SealView {
+  windowId: string;
+  checkpointLabel: string;
+  checkpointUtc: string;
+  sealedAt: string;
+  mondayOpenUtc: string;
+  signature: string;
+  explorerUrl: string;
+  sha256: string;
+  payloadUrl: string;
+  readings: number;
+}
+
+function sealTime(iso: string): string {
+  const d = new Date(iso);
+  return `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
+function sealsHtml(seals: SealView[]): string {
+  if (seals.length === 0) return "";
+  const rows = seals
+    .map(
+      (s) => `<tr>
+        <td>${s.checkpointLabel}</td>
+        <td>${sealTime(s.sealedAt)}</td>
+        <td>${s.readings}</td>
+        <td><a href="${s.explorerUrl}" rel="noopener">${s.signature.slice(0, 8)}…</a></td>
+        <td><a href="${s.payloadUrl}"><code>${s.sha256.slice(0, 12)}…</code></a></td>
+      </tr>`
+    )
+    .join("");
+  const open = sealTime(seals[0].mondayOpenUtc);
+  return `<div class="card">
+      <h2 style="margin-top:0;">Sealed on Solana before the open</h2>
+      <p style="margin-top:0;">At each checkpoint the readings above are written to Solana as a Memo holding the SHA-256 of the exact JSON linked here, before Monday's open (${open}). The reading cannot be changed after the open without the hash breaking. Check one: <code>npm run verify-seal -- &lt;transaction&gt;</code>.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Checkpoint</th><th>Sealed</th><th>Stocks</th><th>Solana transaction</th><th>SHA-256 of the reading</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+    </div>`;
+}
+
 export function renderMondayBoardPage(
   snapshot: LiveTapeSnapshot,
   origin: string,
   nowMs = Date.now(),
   allGaps: WeekendGapObservation[] = [],
-  paths: Record<string, WeekendPathPoint[]> = {}
+  paths: Record<string, WeekendPathPoint[]> = {},
+  seals: SealView[] = []
 ): string {
   const score = scoreLastMonday(snapshot);
   const weekend = snapshot.mode === "weekend_live";
@@ -262,6 +305,7 @@ export function renderMondayBoardPage(
       <h1>Monday Call</h1>
       <p class="lead">While US exchanges are shut, tokenized stocks keep trading on Solana. This board shows what those pools say Monday's open will be, then scores the call against the real open.</p>
       ${top}
+      ${sealsHtml(seals)}
       ${score ? scoreHtml(score, origin) : '<div class="card"><p style="margin:0;">No scored Monday yet.</p></div>'}
       ${score ? weekendAnimationHtml(score, paths) : ""}
       ${biggestCallsHtml(biggestWeekendCalls(allGaps))}

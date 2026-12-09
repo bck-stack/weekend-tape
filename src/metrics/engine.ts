@@ -150,7 +150,7 @@ export interface ComputeWeekendOptions {
   checkpoint?: CheckpointId;
 }
 
-function findCloseCandle(candles: OhlcvCandle[], closeUtcMs: number): OhlcvCandle | null {
+export function findCloseCandle(candles: OhlcvCandle[], closeUtcMs: number): OhlcvCandle | null {
   const closeSec = Math.floor(closeUtcMs / 1000);
   // Strict zero-lookahead: candle [ts, ts+3600) must finish at or before US market close.
   const minAllowedSec = closeSec - 6 * 3600;
