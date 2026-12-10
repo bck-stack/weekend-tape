@@ -1,5 +1,9 @@
 import { captureError } from "../observability.js";
-export type CoinGeckoMode = "pro" | "x402" | "public";
+/** "pro": paid key on pro-api.coingecko.com; "demo": free Demo key on api.coingecko.com. */
+export type CoinGeckoMode = "pro" | "demo" | "x402" | "public";
+
+/** CoinGecko's answer to a Demo key sent to the Pro root URL ("Wrong key type"). */
+export const WRONG_KEY_TYPE_PRO_ROOT = 10010;
 
 export const USDC_SOLANA_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const USDT_SOLANA_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
@@ -106,21 +110,36 @@ export function selectDeepestStablecoinPool(
   })[0];
 }
 
+function cgErrorCode(body: string): number | undefined {
+  try {
+    const code = (JSON.parse(body) as { status?: { error_code?: unknown } })?.status?.error_code;
+    return typeof code === "number" ? code : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export class CoinGeckoClient {
   private readonly mode: CoinGeckoMode;
   private readonly apiKey: string;
   private readonly fetchFn: typeof fetch;
   private readonly minIntervalMs: number;
   private lastRequestAt = 0;
+  /** Set when CoinGecko says the key is a Demo key (or the mode says so): api.coingecko.com from then on. */
+  private demoKey: boolean;
 
   constructor(options: CoinGeckoClientOptions = {}) {
     this.mode = options.mode ?? "pro";
     this.apiKey = options.apiKey ?? "";
+    this.demoKey = this.mode === "demo";
     this.fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init));
     this.minIntervalMs = options.minIntervalMs ?? 120;
   }
 
   private getBaseUrl(): string {
+    if (this.demoKey && this.apiKey) {
+      return "https://api.coingecko.com/api/v3";
+    }
     if (this.mode === "pro" && this.apiKey) {
       return "https://pro-api.coingecko.com/api/v3";
     }
@@ -132,17 +151,19 @@ export class CoinGeckoClient {
 
   private buildHeaders(): Record<string, string> {
     const headers: Record<string, string> = { accept: "application/json" };
-    if (this.mode === "pro" && this.apiKey) {
+    if (this.demoKey && this.apiKey) {
+      headers["x-cg-demo-api-key"] = this.apiKey;
+    } else if (this.mode === "pro" && this.apiKey) {
       headers["x-cg-pro-api-key"] = this.apiKey;
     }
     return headers;
   }
 
   private async requestJson<T>(path: string, attempts = 3): Promise<T> {
-    const url = `${this.getBaseUrl()}${path}`;
     let lastError: unknown;
 
     for (let attempt = 0; attempt < attempts; attempt += 1) {
+      const url = `${this.getBaseUrl()}${path}`;
       const waitMs = this.lastRequestAt + this.minIntervalMs - Date.now();
       if (waitMs > 0) {
         await new Promise((r) => setTimeout(r, waitMs));
@@ -158,6 +179,13 @@ export class CoinGeckoClient {
         }
         if (!res.ok) {
           const text = await res.text().catch(() => "");
+          // A free Demo key configured as "pro": CoinGecko names the problem (error 10010), so the
+          // rest of this client uses the Demo root URL and header.
+          if (!this.demoKey && this.apiKey && cgErrorCode(text) === WRONG_KEY_TYPE_PRO_ROOT) {
+            this.demoKey = true;
+            attempt -= 1;
+            continue;
+          }
           throw new Error(`CoinGecko HTTP ${res.status} for ${path}: ${text.slice(0, 200)}`);
         }
         return (await res.json()) as T;

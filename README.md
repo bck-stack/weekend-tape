@@ -26,15 +26,15 @@
   ```
   Expected output summary:
   ```text
-   Test Files  21 passed (21)
-        Tests  145 passed (145)
+   Test Files  23 passed (23)
+        Tests  151 passed (151)
   ```
-- **Run live with your CoinGecko Analyst / Public key:**
+- **Run live with your CoinGecko key (Analyst/Pro, or a free Demo key with `COINGECKO_API_MODE=demo`):**
   ```bash
-  cp .env.example .dev.vars   # set COINGECKO_API_KEY, COINGECKO_API_MODE=pro, ADMIN_TOKEN
+  cp .env.example .dev.vars   # set COINGECKO_API_KEY, COINGECKO_API_MODE (pro or demo), ADMIN_TOKEN
   npx wrangler d1 migrations apply weekend-tape-db --local
   npx wrangler dev --port 8787 --test-scheduled
-  curl -X POST "http://127.0.0.1:8787/api/sync?full=1" -H "x-admin-token: $ADMIN_TOKEN"
+  curl -X POST "http://127.0.0.1:8787/api/sync?full=1" -H "x-admin-token: $(grep ^ADMIN_TOKEN= .dev.vars | cut -d= -f2)"
   ```
 
 ## When Did Solana Know? (Verified Across <!--n:weekends-->75<!--/n--> Shared Weekends)
@@ -84,7 +84,7 @@ All verified mint addresses and pool addresses are cataloged in [`docs/UNIVERSE.
 
 ```bash
 npm install
-cp .env.example .dev.vars   # set COINGECKO_API_KEY, COINGECKO_API_MODE=pro, ADMIN_TOKEN
+cp .env.example .dev.vars   # set COINGECKO_API_KEY, COINGECKO_API_MODE (pro or demo), ADMIN_TOKEN
 npx wrangler d1 migrations apply weekend-tape-db --local
 npm run typecheck && npm test
 npx wrangler dev --port 8787 --test-scheduled
@@ -93,7 +93,7 @@ npx wrangler dev --port 8787 --test-scheduled
 Then seed history with your configured `ADMIN_TOKEN`:
 
 ```bash
-curl -X POST "http://127.0.0.1:8787/api/sync?full=1" -H "x-admin-token: $ADMIN_TOKEN"
+curl -X POST "http://127.0.0.1:8787/api/sync?full=1" -H "x-admin-token: $(grep ^ADMIN_TOKEN= .dev.vars | cut -d= -f2)"
 ```
 
 ## Honest Limits

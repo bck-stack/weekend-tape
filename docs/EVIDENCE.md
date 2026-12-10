@@ -20,7 +20,7 @@ All unit and integration tests run offline against real HTTP 200 OK JSON payload
    ```bash
    npx wrangler d1 migrations apply weekend-tape-db --local
    npx wrangler dev --port 8787 --test-scheduled
-   curl -X POST "http://127.0.0.1:8787/api/sync?full=1" -H "x-admin-token: $ADMIN_TOKEN"
+   curl -X POST "http://127.0.0.1:8787/api/sync?full=1" -H "x-admin-token: $(grep ^ADMIN_TOKEN= .dev.vars | cut -d= -f2)"
    curl "http://127.0.0.1:8787/api/leaderboard?checkpoint=sun_pre_futures"
    ```
    Observed output of the full backfill run on 3 Dec 2026 13:30 UTC (`tokensSynced: 11`, `gapsComputed: 1144`, `errors: []`), the same rows the live leaderboard ([weekend-tape.vercel.app/api/leaderboard](https://weekend-tape.vercel.app/api/leaderboard)) was built from:

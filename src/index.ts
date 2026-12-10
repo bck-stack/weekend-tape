@@ -105,8 +105,9 @@ export function buildClients(env: Env): {
   };
 }
 
-/** The refresh runs every 15 minutes; a longer silence means the external timer stopped or failed. */
-export const REFRESH_GAP_ALERT_MINUTES = 45;
+/** The refresh runs every 15 minutes; a longer silence means the external timer stopped or failed.
+ * Not exported: the Workers runtime treats every named export of the entry module as an entrypoint. */
+const REFRESH_GAP_ALERT_MINUTES = 45;
 
 /** Minutes since the previous sync finished when that is longer than the alert limit, else null. */
 export async function checkRefreshGap(store: Pick<TapeStore, "listSyncRuns">, nowMs = Date.now()): Promise<number | null> {
