@@ -7,16 +7,27 @@ import * as Sentry from "@sentry/node";
 import { handleRequest, runScheduledSync, type Env } from "../src/index.js";
 import { reportResponse, sentryOptions } from "../src/observability.js";
 import { createTursoD1 } from "./d1.js";
+import { withDeadline } from "./deadline-fetch.js";
 import { toNodeHandler } from "./node-handler.js";
 
 const RELEASE = "weekend-tape@0.1.0";
+
+// CoinGecko, Yahoo and the seal RPC call the global fetch; Turso gets the same function below.
+const deadlineFetch = withDeadline(globalThis.fetch.bind(globalThis), (message, host) => {
+  Sentry.withScope((scope) => {
+    scope.setTag("caught_at", "vercel/deadline-fetch.ts");
+    scope.setTag("upstream_host", host);
+    Sentry.captureMessage(message, "warning");
+  });
+});
+globalThis.fetch = deadlineFetch;
 
 function buildEnv(): Env {
   const e = process.env;
   const url = (e.TURSO_DATABASE_URL || "").trim();
   const token = (e.TURSO_AUTH_TOKEN || "").trim();
   return {
-    TAPE_DB: url ? (createTursoD1(url, token) as unknown as D1Database) : undefined,
+    TAPE_DB: url ? (createTursoD1(url, token, deadlineFetch) as unknown as D1Database) : undefined,
     COINGECKO_API_KEY: e.COINGECKO_API_KEY,
     COINGECKO_API_MODE: e.COINGECKO_API_MODE,
     WEEKEND_WINDOW_HOURS: e.WEEKEND_WINDOW_HOURS,

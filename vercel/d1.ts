@@ -75,6 +75,6 @@ export class TursoD1 {
   }
 }
 
-export function createTursoD1(url: string, authToken: string): TursoD1 {
-  return new TursoD1(createClient({ url, authToken }));
+export function createTursoD1(url: string, authToken: string, fetchFn?: typeof fetch): TursoD1 {
+  return new TursoD1(createClient({ url, authToken, ...(fetchFn ? { fetch: fetchFn } : {}) }));
 }
