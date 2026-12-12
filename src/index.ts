@@ -1,7 +1,7 @@
 import type { OhlcvCandle } from "./coingecko/client.js";
 import { computeHourlyCurve, type HourlyCurve } from "./metrics/hourlyCurve.js";
 import { renderMondayBoardPage, scoreLastMonday, weekendPath, type SealView, type WeekendPathPoint } from "./web/mondayBoard.js";
-import { createSealStore, explorerUrl, sealDueCheckpoints, type StoredSeal } from "./seal/weekendSeal.js";
+import { createSealStore, explorerUrl, SEAL_PAYLOAD_PATH, sealDueCheckpoints, type StoredSeal } from "./seal/weekendSeal.js";
 import * as Sentry from "@sentry/cloudflare";
 import { CoinGeckoClient, type CoinGeckoMode } from "./coingecko/client.js";
 import { NYSE_CALENDAR_SOURCE_URL } from "./market/calendar.js";
@@ -350,7 +350,7 @@ export async function handleRequest(
     return Response.json({ ok: true, seals: rows.map((r) => ({ ...sealView(r, url.origin), memo: r.memo, network: r.network })) });
   }
 
-  const sealMatch = url.pathname.match(/^\/api\/seals\/([0-9-]+)\/([a-z_]+)\.json$/);
+  const sealMatch = url.pathname.match(SEAL_PAYLOAD_PATH);
   if (sealMatch) {
     const row = await createSealStore(env.TAPE_DB).get(`${sealMatch[1]}:${sealMatch[2]}`);
     if (!row) return Response.json({ ok: false, error: "No seal for that weekend and checkpoint" }, { status: 404 });

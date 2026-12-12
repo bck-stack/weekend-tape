@@ -34,7 +34,8 @@ if (!tx) {
 }
 const memoIx = tx.transaction.message.instructions.find((i) => i.program === "spl-memo");
 const memo = typeof memoIx?.parsed === "string" ? memoIx.parsed : "";
-const m = memo.match(/^weekend-tape:v1:([0-9-]+):([a-z_]+):([0-9a-f]{64})$/);
+// Same pattern as SEAL_MEMO_PATTERN in src/seal/weekendSeal.ts (tests/seal.test.ts pins the two together).
+const m = memo.match(/^weekend-tape:v1:(\d{4}-\d{2}-\d{2}_to_\d{4}-\d{2}-\d{2}):([a-z_]+):([0-9a-f]{64})$/);
 if (!m) {
   console.error(`not a Weekend Tape seal memo: ${memo || "(no memo)"}`);
   process.exit(1);

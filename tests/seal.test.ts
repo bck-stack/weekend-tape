@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CoinGeckoClient } from "../src/coingecko/client.js";
+import { handleRequest } from "../src/index.js";
 import { buildWeekendWindows } from "../src/market/calendar.js";
 import { YahooFinanceClient } from "../src/market/yahoo.js";
 import { checkpointUtcMs } from "../src/metrics/engine.js";
@@ -11,9 +12,12 @@ import {
   buildMemoMessage,
   buildSignedMemoTransaction,
   MEMO_PROGRAM_ID,
+  createSealStore,
+  memoText,
   MemorySealStore,
   readCheckpoint,
   SEAL_DELAY_MS,
+  SEAL_MEMO_PATTERN,
   sealDueCheckpoints,
   sha256Hex,
   signerFromSecret,
@@ -139,5 +143,31 @@ describe("pre-open Solana seals", () => {
     expect(late.sealed).toEqual([]);
     const noKey = await sealDueCheckpoints({ store, seals: fresh, nowMs: atMonday, fetchFn: fakeRpc });
     expect(noKey.sealed).toEqual([]);
+  });
+});
+
+describe("seal addresses with real weekend ids", () => {
+  // 12 Dec: the first live seal (2026-12-11_to_2026-12-14) 404'd at its payload URL and the
+  // verifier rejected its memo, because both patterns only allowed digits and dashes.
+  const w = buildWeekendWindows("2026-12-01", "2026-12-31").find((x) => x.id.startsWith("2026-12-11"))!;
+
+  it("serves the hashed JSON byte for byte at /api/seals/<weekend>/<checkpoint>.json", async () => {
+    expect(w.id).toBe("2026-12-11_to_2026-12-14");
+    const payload = JSON.stringify({ window: { id: w.id }, readings: [] });
+    const sha256 = await sha256Hex(payload);
+    await createSealStore().put({
+      id: `${w.id}:fri_after_hours`, windowId: w.id, checkpoint: "fri_after_hours", checkpointUtc: "2026-12-12T01:00:00.000Z",
+      payload, sha256, memo: memoText(w.id, "fri_after_hours", sha256), network: "devnet", signature: "sig", sealedAt: "2026-12-12T01:30:37.655Z",
+    });
+    const res = await handleRequest(new Request(`http://localhost/api/seals/${w.id}/fri_after_hours.json`), {}, new MemoryTapeStore());
+    expect(res.status).toBe(200);
+    expect(await sha256Hex(await res.text())).toBe(sha256);
+  });
+
+  it("verify-seal.mjs accepts the memo memoText writes", () => {
+    const memo = memoText(w.id, "fri_after_hours", "a".repeat(64));
+    expect(memo).toMatch(SEAL_MEMO_PATTERN);
+    const script = readFileSync(resolve(process.cwd(), "scripts", "verify-seal.mjs"), "utf8");
+    expect(script).toContain(`memo.match(/${SEAL_MEMO_PATTERN.source}/)`);
   });
 });

@@ -27,7 +27,7 @@
   Expected output summary:
   ```text
    Test Files  24 passed (24)
-        Tests  154 passed (154)
+        Tests  156 passed (156)
   ```
 - **Run live with your CoinGecko key (Analyst/Pro, or a free Demo key with `COINGECKO_API_MODE=demo`):**
   ```bash

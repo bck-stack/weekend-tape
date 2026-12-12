@@ -113,6 +113,13 @@ export function memoText(windowId: string, checkpoint: CheckpointId, hash: strin
   return `weekend-tape:v1:${windowId}:${checkpoint}:${hash}`;
 }
 
+/** A weekend id as calendar.ts builds it: "2026-12-11_to_2026-12-14". */
+const WINDOW_ID = String.raw`\d{4}-\d{2}-\d{2}_to_\d{4}-\d{2}-\d{2}`;
+/** The memo memoText writes; scripts/verify-seal.mjs carries the same pattern (pinned by a test). */
+export const SEAL_MEMO_PATTERN = new RegExp(String.raw`^weekend-tape:v1:(${WINDOW_ID}):([a-z_]+):([0-9a-f]{64})$`);
+/** Where a seal's hashed JSON is served: /api/seals/<weekend id>/<checkpoint>.json. */
+export const SEAL_PAYLOAD_PATH = new RegExp(String.raw`^/api/seals/(${WINDOW_ID})/([a-z_]+)\.json$`);
+
 export async function buildSealPayload(
   store: Pick<TapeStore, "listTokens" | "getEquityBars" | "getTokenOhlcv">,
   w: WeekendWindow,
