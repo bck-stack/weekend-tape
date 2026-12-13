@@ -98,6 +98,31 @@ describe("Weekend Tape HTML dashboard, plain language & admin routes", () => {
     expect(dashHtml).toContain("Accuracy Leaderboard by Token (Mon 04:00 ET)");
     expect(dashHtml).toContain("TSLAx");
     expect(dashHtml).toContain("hero-ladder-mobile");
+    // Scatter plot x-axis tick ("0%") and axis title sit on distinct y lines (no overlap).
+    const scatterSvg = dashHtml.match(/<svg[^>]*aria-label="Solana weekend price move vs Wall Street Monday open scatter plot"[\s\S]*?<\/svg>/)?.[0] ?? "";
+    const zeroTickY = Number(scatterSvg.match(/<text[^>]*y="([0-9.]+)"[^>]*>0%<\/text>/)?.[1]);
+    const axisTitleY = Number(scatterSvg.match(/<text[^>]*y="([0-9.]+)"[^>]*>Solana Implied Monday Gap \(%\)<\/text>/)?.[1]);
+    expect(Number.isFinite(zeroTickY) && Number.isFinite(axisTitleY)).toBe(true);
+    expect(axisTitleY - zeroTickY).toBeGreaterThanOrEqual(16);
+
+    // Desktop SVG and mobile ladder both mute only mon_pre_open ("Includes US pre-market") in gray (#8a9590).
+    const desktopLadder = dashHtml.match(/<div class="hero-ladder-desktop">[\s\S]*?<\/div>/)?.[0] ?? "";
+    const desktopGroups = [...desktopLadder.matchAll(/<g>[\s\S]*?<\/g>/g)].map((m) => m[0]);
+    expect(desktopGroups).toHaveLength(4);
+    expect(desktopGroups[1]).toContain("Sun 18:00 ET");
+    expect(desktopGroups[1]).toContain('fill="#4e7a71"');
+    expect(desktopGroups[2]).toContain("Mon 04:00 ET");
+    expect(desktopGroups[2]).toContain('fill="#126b3d"');
+    expect(desktopGroups[3]).toContain("Mon 09:30 ET");
+    expect(desktopGroups[3]).toContain('fill="#8a9590"');
+
+    const mobileLadder = dashHtml.match(/<div class="hero-ladder-mobile"[\s\S]*?<\/div>\s*<div class="chart-caption">/)?.[0] ?? "";
+    const mobileRows = mobileLadder.split('<div class="mobile-ladder-row">').slice(1);
+    expect(mobileRows).toHaveLength(4);
+    expect(mobileRows[1]).toContain("background:#4e7a71;");
+    expect(mobileRows[2]).toContain("background:#126b3d;");
+    expect(mobileRows[3]).toContain("background:#8a9590;");
+
     expect(dashHtml).not.toContain("Cross-Issuer Comparison (Raydium AMM vs. Manifest CLOB)");
     expect(dashHtml).toContain("Data by CoinGecko API");
     expect(dashHtml).toMatch(/property="og:image" content="http:\/\/localhost\/notes\/[^"]+\/card\.png"/);

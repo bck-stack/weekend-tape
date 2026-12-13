@@ -55,6 +55,9 @@ describe("hour-by-hour section", () => {
     expect(html).toContain("within 0% either way");
     expect(html).toContain("by 04:00 ET Monday it misses 41% less");
     expect(html).toContain("in the last hour before the open 60% less");
+    expect(html).toContain("CME futures reopen (Sun 18:00 ET)");
+    expect(html).toContain("Before futures: within ±0% of &quot;no change&quot;");
+    expect(html).toContain("By 04:00 ET: 41% smaller miss");
     expect(html.match(/<polyline/g)).toHaveLength(2);
     expect(renderHourByHourSection(null)).toBe("");
   });

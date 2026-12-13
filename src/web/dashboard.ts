@@ -63,7 +63,7 @@ function renderWhenDidSolanaKnowSvg(checkpoints: CheckpointSummary[]): string {
       const fill =
         cp.checkpoint === "mon_pre_market"
           ? "#126b3d"
-          : cp.checkpoint === "sun_pre_futures"
+          : cp.checkpoint === "mon_pre_open"
             ? "#8a9590"
             : "#4e7a71";
 
@@ -145,11 +145,11 @@ function renderWhenDidSolanaKnowSvg(checkpoints: CheckpointSummary[]): string {
 function renderScatterSvg(observations: WeekendGapObservation[]): string {
   const pts = observations.filter((o) => o.dataStatus === "complete" && o.issuer === "xStocks");
   const w = 680;
-  const h = 280;
+  const h = 304;
   const padL = 56;
   const padR = 22;
   const padT = 22;
-  const padB = 38;
+  const padB = 58;
   const innerW = w - padL - padR;
   const innerH = h - padT - padB;
 
@@ -186,10 +186,10 @@ function renderScatterSvg(observations: WeekendGapObservation[]): string {
     <line x1="${sx(-bound).toFixed(1)}" y1="${sy(-bound).toFixed(1)}" x2="${sx(bound).toFixed(1)}" y2="${sy(bound).toFixed(1)}" stroke="#8a9590" stroke-width="1.5" stroke-dasharray="5,4" />
     ${dots}
     <text x="${padL + 6}" y="${padT + 14}" font-size="11" fill="#525866">Diagonal: Solana matched Monday's exact opening gap</text>
-    <text x="${padL}" y="${h - 10}" font-size="11" fill="#525866">-${labelStep}</text>
-    <text x="${(zeroX - 10).toFixed(1)}" y="${h - 10}" font-size="11" fill="#525866">0%</text>
-    <text x="${w - padR - 36}" y="${h - 10}" font-size="11" fill="#525866">+${labelStep}</text>
-    <text x="${w / 2}" y="${h - 10}" text-anchor="middle" font-size="11" fill="#16181d" font-weight="600">Solana Implied Monday Gap (%)</text>
+    <text x="${padL}" y="${padT + innerH + 16}" font-size="11" fill="#525866" text-anchor="start">-${labelStep}</text>
+    <text x="${zeroX.toFixed(1)}" y="${padT + innerH + 16}" font-size="11" fill="#525866" text-anchor="middle">0%</text>
+    <text x="${padL + innerW}" y="${padT + innerH + 16}" font-size="11" fill="#525866" text-anchor="end">+${labelStep}</text>
+    <text x="${(padL + innerW / 2).toFixed(1)}" y="${h - 10}" text-anchor="middle" font-size="11" fill="#16181d" font-weight="600">Solana Implied Monday Gap (%)</text>
     <text x="8" y="${padT + 10}" font-size="11" fill="#525866">+${labelStep}</text>
     <text x="14" y="${zeroY + 4}" font-size="11" fill="#525866">0%</text>
     <text x="8" y="${padT + innerH}" font-size="11" fill="#525866">-${labelStep}</text>
@@ -619,24 +619,43 @@ export function renderRobustnessTable(curve: HourlyCurve): string {
 
 export function renderHourByHourSvg(curve: HourlyCurve): string {
   const w = 760;
-  const h = 300;
+  const h = 324;
   const padL = 52;
   const padR = 16;
-  const padT = 18;
+  const padT = 36;
   const padB = 46;
   const iw = w - padL - padR;
   const ih = h - padT - padB;
   const maxLead = Math.max(...curve.points.map((p) => p.hoursBeforeOpen));
-  const maxY = Math.max(...curve.points.map((p) => Math.max(p.avgMissPct, p.noChangeMissPct))) * 1.15;
+  const maxY = Math.max(...curve.points.map((p) => Math.max(p.avgMissPct, p.noChangeMissPct))) * 1.18;
   const sx = (lead: number) => padL + ((maxLead - lead) / maxLead) * iw;
   const sy = (v: number) => padT + ih - (v / maxY) * ih;
   const line = (key: "avgMissPct" | "noChangeMissPct") =>
     curve.points.map((p) => `${sx(p.hoursBeforeOpen).toFixed(1)},${sy(p[key]).toFixed(1)}`).join(" ");
-  const marker = (lead: number, label: string, anchor: "start" | "end") => {
-    const x = sx(lead);
-    return `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT + ih}" stroke="#8a9590" stroke-dasharray="4,4" />
-    <text x="${(anchor === "start" ? x + 5 : x - 5).toFixed(1)}" y="${padT + 12}" font-size="11" fill="#3b4250" text-anchor="${anchor}">${escHtml(label)}</text>`;
+  const cmeLead = 15.5;
+  const xCme = sx(cmeLead);
+  const xMon4 = sx(5.5);
+  const friToSun = curve.points.filter((p) => p.hoursBeforeOpen >= 16 && p.noChangeMissPct > 0);
+  const maxFlat =
+    friToSun.length > 0
+      ? Math.max(...friToSun.map((p) => Math.abs(1 - p.avgMissPct / p.noChangeMissPct)))
+      : null;
+  const leftZoneLabel =
+    maxFlat != null ? `Before futures: within ±${Math.round(maxFlat * 100)}% of "no change"` : "";
+  const gMon4 = curveGain(curve, 5);
+  const gOpen = curveGain(curve, 0);
+  // "32% smaller miss than the no-change guess": the same reading as the table under the chart.
+  const missVsNoChange = (g: number) => {
+    const pctVal = Math.round(g * 100);
+    if (pctVal === 0) return "same miss as no change";
+    return pctVal > 0 ? `${pctVal}% smaller miss` : `${Math.abs(pctVal)}% larger miss`;
   };
+  const rightZoneLabel =
+    gMon4 != null
+      ? `By 04:00 ET: ${missVsNoChange(gMon4)}`
+      : gOpen != null
+        ? `At the open: ${missVsNoChange(gOpen)}`
+        : "";
   const yTicks = [0, 0.5, 1, 1.5].filter((t) => t / 100 <= maxY).map((t) => {
     const y = sy(t / 100);
     return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${padL + iw}" y2="${y.toFixed(1)}" stroke="#ece8df" />
@@ -647,11 +666,30 @@ export function renderHourByHourSvg(curve: HourlyCurve): string {
     .filter(([lead]) => lead <= maxLead + 0.5)
     .map(([lead, label]) => `<text x="${sx(Math.min(lead, maxLead)).toFixed(1)}" y="${padT + ih + 18}" font-size="11" fill="#525866" text-anchor="${lead === 0 ? "end" : lead >= maxLead ? "start" : "middle"}">${label} ET</text>`)
     .join("");
+  const cmeVisible = cmeLead <= maxLead;
+  const postFuturesBand = cmeVisible
+    ? `<rect x="${xCme.toFixed(1)}" y="${padT}" width="${(padL + iw - xCme).toFixed(1)}" height="${ih}" fill="#e7f3ef" fill-opacity="0.45" />`
+    : "";
+  const cmeMarker = cmeVisible
+    ? `<line x1="${xCme.toFixed(1)}" y1="${padT}" x2="${xCme.toFixed(1)}" y2="${padT + ih}" stroke="#6c757d" stroke-width="1.4" stroke-dasharray="5,4" />
+    <text x="${Math.min(xCme, padL + iw - 110).toFixed(1)}" y="${padT - 10}" font-size="11" font-weight="700" fill="#16181d" text-anchor="middle">CME futures reopen (Sun 18:00 ET)</text>`
+    : "";
+  const zoneLabels = cmeVisible
+    ? `${leftZoneLabel ? `<text x="${((padL + xCme) / 2).toFixed(1)}" y="${padT + 15}" font-size="10.5" font-weight="600" fill="#525866" text-anchor="middle">${escHtml(leftZoneLabel)}</text>` : ""}
+    ${rightZoneLabel ? `<text x="${(padL + iw - 6).toFixed(1)}" y="${padT + 15}" font-size="10.5" font-weight="700" fill="#0f5c4d" text-anchor="end">${escHtml(rightZoneLabel)}</text>` : ""}`
+    : "";
+  const mon4Marker =
+    5.5 <= maxLead
+      ? `<line x1="${xMon4.toFixed(1)}" y1="${padT}" x2="${xMon4.toFixed(1)}" y2="${padT + ih}" stroke="#8a9590" stroke-dasharray="4,4" />
+    <text x="${(xMon4 - 4).toFixed(1)}" y="${padT + 31}" font-size="10.5" fill="#3b4250" text-anchor="end">04:00 ET</text>`
+      : "";
   return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Average miss of Solana's weekend price against Monday's open, hour by hour, next to the no-change guess">
     <rect x="${padL}" y="${padT}" width="${iw}" height="${ih}" fill="#fbfaf7" stroke="#dad5c9" />
+    ${postFuturesBand}
     ${yTicks}
-    ${marker(15.5, "CME futures reopen", "end")}
-    ${marker(5.5, "04:00 ET", "end")}
+    ${cmeMarker}
+    ${mon4Marker}
+    ${zoneLabels}
     <polyline fill="none" stroke="#9aa0aa" stroke-width="2" stroke-dasharray="6,4" points="${line("noChangeMissPct")}" />
     <polyline fill="none" stroke="#0f5c4d" stroke-width="2.6" points="${line("avgMissPct")}" />
     ${xTicks}
