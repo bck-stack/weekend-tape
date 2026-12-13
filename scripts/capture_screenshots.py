@@ -14,7 +14,8 @@ OUT_DIR = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
 TARGETS = [
     ("dashboard-desktop.png", "/", (1280, 900), True),
     ("live-mobile.png", "/live", (375, 812), True),
-    ("monday-note-desktop.png", "/notes", (1280, 900), True),
+    # "/notes/latest" is resolved to the newest single note linked from /notes.
+    ("monday-note-desktop.png", "/notes/latest", (1280, 900), True),
     ("stock-tslax-desktop.png", "/stocks/TSLAx", (1280, 900), True),
 ]
 
@@ -30,11 +31,20 @@ def main() -> None:
                 timezone_id="UTC",
             )
             page = ctx.new_page()
+            if path == "/notes/latest":
+                page.goto(f"{BASE_URL}/notes", wait_until="networkidle", timeout=45000)
+                hrefs = page.eval_on_selector_all(
+                    'a[href^="/notes/"]', "els => els.map(e => e.getAttribute('href'))"
+                )
+                notes = [h for h in hrefs if not h.endswith(".png")]
+                if not notes:
+                    raise SystemExit("no single note linked from /notes")
+                path = notes[0]
             page.goto(f"{BASE_URL}{path}", wait_until="networkidle", timeout=45000)
             page.wait_for_timeout(500)
             page.screenshot(path=str(OUT_DIR / filename), full_page=full_page)
             ctx.close()
-            print(f"saved {OUT_DIR / filename}")
+            print(f"saved {OUT_DIR / filename} from {path}")
         browser.close()
 
 
