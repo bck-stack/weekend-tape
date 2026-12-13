@@ -63,10 +63,10 @@ describe("CoinGeckoClient", () => {
   it("parses real recorded TSLAx hourly OHLCV fixture in ascending chronological order", async () => {
     const fixture = loadFixture("tslax_ohlcv_hour.json");
     const client = new CoinGeckoClient({
-      mode: "x402",
+      mode: "public",
       minIntervalMs: 0,
       fetchFn: (async (input: RequestInfo | URL) => {
-        expect(String(input)).toContain("https://pro-api.coingecko.com/api/v3/x402/");
+        expect(String(input)).toContain("https://api.coingecko.com/api/v3/");
         return new Response(JSON.stringify(fixture.body), { status: 200 });
       }) as typeof fetch,
     });

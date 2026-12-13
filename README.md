@@ -27,7 +27,7 @@
   Expected output summary:
   ```text
    Test Files  24 passed (24)
-        Tests  156 passed (156)
+        Tests  157 passed (157)
   ```
 - **Run live with your CoinGecko key (Analyst/Pro, or a free Demo key with `COINGECKO_API_MODE=demo`):**
   ```bash
@@ -51,10 +51,12 @@ Evaluating tokenized stocks right before `09:30 ET` mixes weekend price discover
 *Weekends are shared across stocks, so treat this as <!--n:weekends-->75<!--/n--> shared weekends (with Wilson 95% confidence intervals reported in the UI), not <!--n:pairs-->418<!--/n--> independent tests.*
 
 ![Weekend Tape Leaderboard Desktop](docs/screenshots/dashboard-desktop.png)
+![Weekend Tape Monday Note Desktop](docs/screenshots/monday-note-desktop.png)
+![Weekend Tape Live Tape Mobile](docs/screenshots/live-mobile.png)
 
 ## How Coingecko API is used
 
-**Data by CoinGecko API.** Weekend Tape connects to CoinGecko Onchain API in three modes (`pro` via `x-cg-pro-api-key`, `x402`, or `public` fallback) in [`src/coingecko/client.ts`](src/coingecko/client.ts):
+**Data by CoinGecko API.** Weekend Tape connects to CoinGecko Onchain API in three modes (`pro` via `x-cg-pro-api-key`, `demo` via `x-cg-demo-api-key`, or `public` fallback) in [`src/coingecko/client.ts`](src/coingecko/client.ts):
 
 - **Pool Discovery, Reserves & Slippage (`/onchain/search/pools`, `/onchain/networks/solana/pools/{pool}`):** Resolves verified Solana mints, DEX venues (`raydium-clmm`, `manifest`), current USD price, 24h turnover, and pool liquidity (`reserve_in_usd`) to flag thin pools (`< $200K`) and estimate `$1,000` and `$10,000` weekend buy/sell price impacts.
 - **Historical & Cron OHLCV Ingestion (`/onchain/networks/solana/pools/{pool}/ohlcv/hour`):** Backfills paginated 1,000-bar hourly candles and syncs every 15 minutes (`*/15 * * * *`) across all four checkpoints without lookahead.

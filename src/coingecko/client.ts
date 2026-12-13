@@ -1,6 +1,6 @@
 import { captureError } from "../observability.js";
 /** "pro": paid key on pro-api.coingecko.com; "demo": free Demo key on api.coingecko.com. */
-export type CoinGeckoMode = "pro" | "demo" | "x402" | "public";
+export type CoinGeckoMode = "pro" | "demo" | "public";
 
 /** CoinGecko's answer to a Demo key sent to the Pro root URL ("Wrong key type"). */
 export const WRONG_KEY_TYPE_PRO_ROOT = 10010;
@@ -142,9 +142,6 @@ export class CoinGeckoClient {
     }
     if (this.mode === "pro" && this.apiKey) {
       return "https://pro-api.coingecko.com/api/v3";
-    }
-    if (this.mode === "x402") {
-      return "https://pro-api.coingecko.com/api/v3/x402";
     }
     return "https://api.coingecko.com/api/v3";
   }

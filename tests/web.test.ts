@@ -169,4 +169,85 @@ describe("Weekend Tape HTML dashboard, plain language & admin routes", () => {
     expect(sparseHtml).not.toContain("Pool: N/A");
     expect(sparseHtml).not.toContain("N/A (CLOB / sparse)");
   });
+
+  it("collapses pre-launch missing_token_data weekends into one row on /stocks/:symbol and explains curve vs checkpoint method on /", async () => {
+    const store = new MemoryTapeStore();
+    await store.upsertToken({
+      symbol: "TSLAx",
+      underlying: "TSLA",
+      issuer: "xStocks",
+      mint: "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+      poolAddress: "8aDaBQkTrS6HVMjyc6EZebgdiaXhLYGriDWKWWp1NpFF",
+      dexId: "raydium-clmm",
+      tier: "primary",
+      liquidityUsd: 2_000_000,
+      volume24hUsd: 800_000,
+      lastPriceUsd: 400,
+      updatedAt: "2026-12-09T12:00:00Z",
+    });
+
+    const mkObs = (
+      windowId: string,
+      closeDateEt: string,
+      openDateEt: string,
+      dataStatus: "complete" | "missing_token_data"
+    ) => {
+      const closeUtcMs = Date.parse(`${closeDateEt}T21:00:00Z`);
+      const openUtcMs = Date.parse(`${openDateEt}T14:30:00Z`);
+      return (["fri_after_hours", "sun_pre_futures", "mon_pre_market", "mon_pre_open"] as const).map((cp) => ({
+        checkpoint: cp,
+        checkpointUtcMs: openUtcMs,
+        symbol: "TSLAx",
+        underlying: "TSLA",
+        issuer: "xStocks",
+        windowId,
+        closeDateEt,
+        openDateEt,
+        closeUtcMs,
+        openUtcMs,
+        durationHours: 65.5,
+        isEarlyClose: false,
+        isExtendedHoliday: false,
+        holidayNote: null,
+        stockClosePrice: 390,
+        stockOpenPrice: 400,
+        tokenFriClosePrice: dataStatus === "complete" ? 390 : 0,
+        fridayPremiumPct: 0,
+        preOpenVwap: dataStatus === "complete" ? 398 : 0,
+        preOpenVwapHours: 4,
+        preOpenVolumeUsd: dataStatus === "complete" ? 50_000 : 0,
+        lastTradePrice: dataStatus === "complete" ? 398 : 0,
+        rawTokenGapPct: dataStatus === "complete" ? 0.02 : 0,
+        impliedOpenPrice: dataStatus === "complete" ? 398 : 390,
+        impliedGapPct: dataStatus === "complete" ? 0.02 : 0,
+        lastTradeImpliedGapPct: dataStatus === "complete" ? 0.02 : 0,
+        actualGapPct: 0.0256,
+        absErrorPct: 0.0056,
+        zeroBaselineAbsErrorPct: 0.0256,
+        beatsZeroBaseline: true,
+        directionHit: true,
+        weekendVolumeUsd: dataStatus === "complete" ? 120_000 : 0,
+        weekendCandleCount: dataStatus === "complete" ? 40 : 0,
+        poolLiquidityUsd: 2_000_000,
+        lowLiquidityWarning: false,
+        dataStatus,
+      }));
+    };
+
+    await store.upsertWeekendGaps([
+      ...mkObs("2026-01-09_2026-01-12", "2026-01-09", "2026-01-12", "missing_token_data"),
+      ...mkObs("2026-01-16_2026-01-20", "2026-01-16", "2026-01-20", "missing_token_data"),
+      ...mkObs("2026-02-20_2026-02-23", "2026-02-20", "2026-02-23", "complete"),
+    ]);
+
+    const res = await handleRequest(new Request("http://localhost/stocks/TSLAx"), {}, store);
+    const html = await res.text();
+    expect(html).toContain("2026-02-20 to 2026-02-23");
+    expect(html).toContain("No Solana pool before 2026-02-20 (2 weekends)");
+    expect(html).not.toContain("2026-01-09 to 2026-01-12");
+    expect(html).not.toContain("2026-01-16 to 2026-01-20");
+
+    const homeHtml = await (await handleRequest(new Request("http://localhost/"), {}, store)).text();
+    expect(homeHtml).toContain("4-hour VWAP");
+  });
 });

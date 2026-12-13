@@ -340,6 +340,7 @@ export function renderDashboardPage(input: DashboardRenderInput): string {
         <span><strong>Weekends are shared across stocks, so treat this as ${distinctWeekends} weekends, not ${activeCpSummary?.pairCount ?? 0} tests.</strong></span>
         <span>Wilson 95% confidence intervals shown · Data by CoinGecko API</span>
       </div>
+      <p class="metric-sub" style="margin:8px 0 0;">Reading definition: the checkpoint bars and text above use a 4-hour VWAP ending strictly at Mon 04:00 ET across pools with volume in that window (${monEarlyCp?.distinctWeekends ?? distinctWeekends} weekends · ${monEarlyCp?.pairCount ?? 0} readings); the hour-by-hour curve above uses one price instead: the close of the hourly candle that ended at 04:00 ET.</p>
     </div>
 
     <section aria-label="Selected checkpoint summary" class="grid-cards">
@@ -578,6 +579,7 @@ export function renderHourByHourSection(curve: HourlyCurve | null): string {
           <span>${curve.weekends} weekends · ${curve.pairs} weekend × stock readings (xStocks pools) · each hour uses only candles finished by that hour</span>
           <span><a href="/api/curve">Data (JSON)</a> · Data by CoinGecko API</span>
         </div>
+        <p class="metric-sub" style="margin:8px 0 0;">Reading definition: at each hour the curve uses one price, the close of the last hourly candle finished by then (at 04:00 ET, the candle that ended at 04:00 ET; ${curve.weekends} weekends · ${curve.pairs} readings). The checkpoint summary below uses the volume-weighted average over the 4 hours ending at 04:00 ET, on pools that traded in that window, so its figure differs slightly.</p>
       </div>
       ${renderRobustnessTable(curve)}
     </section>`;

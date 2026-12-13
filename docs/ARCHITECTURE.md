@@ -6,7 +6,7 @@ Weekend Tape is written as a self-contained **Cloudflare Worker** (D1 storage, P
 
 ```mermaid
 flowchart LR
-  CG["CoinGecko Onchain API (Pro / x402 / Public)"] --> SYNC["Protected Sync (15-min refresh, CRON_SECRET / x-admin-token)"]
+  CG["CoinGecko Onchain API (Pro / Demo / Public)"] --> SYNC["Protected Sync (15-min refresh, CRON_SECRET / x-admin-token)"]
   YF["Yahoo Finance v8 Daily Chart API"] --> SYNC
   CAL["NYSE Calendar (09:30-16:00 ET, Holidays, Half-Days)"] --> ENG["Checkpoint & Zero-Lookahead Metrics Engine"]
   SYNC --> D1["TAPE_DB (D1 locally, Turso in production)"]
@@ -21,7 +21,7 @@ flowchart LR
 
 | Module | Purpose |
 | --- | --- |
-| [`src/coingecko/client.ts`](../src/coingecko/client.ts) | 3-mode (`pro`, `x402`, `public`) CoinGecko Onchain client for Solana pools and paginated hourly OHLCV candles |
+| [`src/coingecko/client.ts`](../src/coingecko/client.ts) | 3-mode (`pro`, `demo`, `public`) CoinGecko Onchain client for Solana pools and paginated hourly OHLCV candles |
 | [`src/universe/tokens.ts`](../src/universe/tokens.ts) | Verified 9 xStocks Raydium CLMM pools + 2 Ondo Manifest comparison pools |
 | [`src/market/calendar.ts`](../src/market/calendar.ts) | `America/New_York` DST-aware calendar covering 2025–2026 NYSE holidays and 13:00 ET early closes |
 | [`src/market/yahoo.ts`](../src/market/yahoo.ts) | Daily US equity OHLC fetcher aligned to ET trading dates |

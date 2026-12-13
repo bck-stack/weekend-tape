@@ -193,8 +193,26 @@ export function renderStockDetailPage(input: {
         </div>`
       : "";
 
-  const weekendRowsHtml = sortedWindowIds
-    .map((winId) => {
+  const hasPoolData = (winId: string): boolean => {
+    const m = byWindow.get(winId);
+    if (!m) return false;
+    for (const ob of m.values()) {
+      if (ob.dataStatus !== "missing_token_data") return true;
+    }
+    return false;
+  };
+  // sortedWindowIds is newest-first; any trailing all-missing_token_data rows predate the pool's first candle.
+  let lastActiveIdx = -1;
+  for (let i = sortedWindowIds.length - 1; i >= 0; i -= 1) {
+    if (hasPoolData(sortedWindowIds[i])) {
+      lastActiveIdx = i;
+      break;
+    }
+  }
+  const activeWindowIds = lastActiveIdx >= 0 ? sortedWindowIds.slice(0, lastActiveIdx + 1) : sortedWindowIds;
+  const preLaunchWindowIds = lastActiveIdx >= 0 ? sortedWindowIds.slice(lastActiveIdx + 1) : [];
+
+  const renderWindowRow = (winId: string): string => {
       const m = byWindow.get(winId)!;
       const ref = m.get("mon_pre_market") ?? m.get("mon_pre_open") ?? [...m.values()][0];
       if (!ref) return "";
@@ -236,8 +254,18 @@ export function renderStockDetailPage(input: {
         <td class="num">${fmtCp(mon930)}</td>
         <td class="num">${fmtUsd(mon930?.weekendVolumeUsd ?? ref.weekendVolumeUsd, true)}</td>
       </tr>`;
-    })
-    .join("");
+  };
+
+  let preLaunchRowHtml = "";
+  if (preLaunchWindowIds.length > 0 && lastActiveIdx >= 0) {
+    const firstActiveMap = byWindow.get(sortedWindowIds[lastActiveIdx])!;
+    const firstActiveRef = firstActiveMap.get("mon_pre_market") ?? firstActiveMap.get("mon_pre_open") ?? [...firstActiveMap.values()][0];
+    const cutoffDate = firstActiveRef?.closeDateEt ?? sortedWindowIds[lastActiveIdx].slice(0, 10);
+    const n = preLaunchWindowIds.length;
+    preLaunchRowHtml = `<tr><td colspan="9" class="metric-sub" style="text-align:center;padding:12px;">No Solana pool before ${escHtml(cutoffDate)} (${n} weekend${n === 1 ? "" : "s"})</td></tr>`;
+  }
+
+  const weekendRowsHtml = activeWindowIds.map(renderWindowRow).join("") + preLaunchRowHtml;
 
   const liquidityRows =
     liqProfile.liquidityUsd == null
