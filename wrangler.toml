@@ -14,4 +14,4 @@ globs = ["**/*.ttf"]
 fallthrough = true
 
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["15 0,6,12,18 * * *"]

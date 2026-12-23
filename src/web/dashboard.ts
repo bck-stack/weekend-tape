@@ -269,7 +269,7 @@ export function renderDashboardPage(input: DashboardRenderInput): string {
     (activeCpSummary?.pairCount ?? 0) === 0
       ? `<div class="banner banner-warn">
           <div>
-            <strong>Waiting for data:</strong> no completed weekend snapshots stored yet for this checkpoint. Scheduled cron sync runs every 15 minutes.
+            <strong>Waiting for data:</strong> no completed weekend snapshots stored yet for this checkpoint. Scheduled cron sync runs every 6 hours.
           </div>
         </div>`
       : "";
@@ -510,7 +510,7 @@ export function renderLiveTapePage(live: LiveTapeSnapshot): string {
 
   const emptyWarning =
     live.rows.every((r) => r.tokenPriceUsd === null)
-      ? `<div class="banner banner-warn"><div><strong>Waiting for initial sync:</strong> no live token prices loaded in store yet. Cron updates run every 15 minutes.</div></div>`
+      ? `<div class="banner banner-warn"><div><strong>Waiting for initial sync:</strong> no live token prices loaded in store yet. Cron updates run every 6 hours.</div></div>`
       : "";
 
   const bodyHtml = `

@@ -96,7 +96,7 @@ export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<Sy
 
   for (const underlying of uniqueUnderlyings) {
     try {
-      // A full sync rebuilds every weekend since the pools launched (June 2025); the 15-minute
+      // A full sync rebuilds every weekend since the pools launched (June 2025); the regular
       // refresh only needs recent bars.
       const bars = await opts.yahoo.getDailyHistory(underlying, opts.full ? "2y" : "3mo");
       await opts.store.upsertEquityBars(underlying, bars);
@@ -121,7 +121,7 @@ export async function syncUniverseHistory(opts: SyncUniverseOptions): Promise<Sy
   }
   const allWindows = buildWeekendWindows(minDateEt, todayEt);
   // Past weekends never change once both their Friday close and Monday open are stored, so the
-  // 15-minute refresh re-scores only the weekends that ended in the last 16 days (plus the live one).
+  // regular refresh re-scores only the weekends that ended in the last 16 days (plus the live one).
   const nowMs = opts.nowMs ?? Date.now();
   const windows = opts.full
     ? allWindows

@@ -19,18 +19,18 @@ const storeFinishedAt = (finishedAt: string | null) => ({
 });
 
 describe("refresh gap alert", () => {
-  it("stays quiet while the 15-minute timer keeps running", async () => {
+  it("stays quiet while the six-hour timer keeps running", async () => {
     captured.length = 0;
-    expect(await checkRefreshGap(storeFinishedAt("2026-12-06T11:44:00Z"), NOW)).toBeNull();
+    expect(await checkRefreshGap(storeFinishedAt("2026-12-06T05:59:00Z"), NOW)).toBeNull();
     expect(captured).toHaveLength(0);
   });
 
-  it("reports to Sentry when the previous sync is older than 45 minutes", async () => {
+  it("reports to Sentry when the previous sync is older than 7 hours", async () => {
     captured.length = 0;
-    expect(await checkRefreshGap(storeFinishedAt("2026-12-06T09:00:00Z"), NOW)).toBe(180);
+    expect(await checkRefreshGap(storeFinishedAt("2026-12-06T04:00:00Z"), NOW)).toBe(480);
     expect(captured).toEqual([
       {
-        message: "Data refresh gap: the previous sync finished 180 minutes ago (expected every 15)",
+        message: "Data refresh gap: the previous sync finished 480 minutes ago (expected every 360)",
         where: "index.ts:refresh-gap",
       },
     ]);

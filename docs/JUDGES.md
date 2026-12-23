@@ -13,7 +13,7 @@
 | Criterion | What Weekend Tape shows | Where |
 |---|---|---|
 | Usefulness | Anyone holding US stocks or tokenized stocks sees on Saturday what Solana expects for Monday's open, and how often Solana has been right | [/monday](https://weekend-tape.vercel.app/monday), [/](https://weekend-tape.vercel.app) |
-| CoinGecko data at work | Hourly pool OHLCV and pool reserves for 11 tokenized-stock pools drive every number: implied gaps, volume-weighted pre-open prices, liquidity warnings; refreshed every 15 minutes | README "How the CoinGecko API is used", [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) |
+| CoinGecko data at work | Hourly pool OHLCV and pool reserves for 11 tokenized-stock pools drive every number: implied gaps, volume-weighted pre-open prices, liquidity warnings; refreshed every 6 hours | README "How the CoinGecko API is used", [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) |
 | Execution | Live site re-scores after every weekend; 157 offline tests on recorded real responses; no look-ahead (a candle counts only if it closed before the checkpoint) | README "Try it in 2 minutes", [/methodology](https://weekend-tape.vercel.app/methodology) |
 | Solana integration | Reads Solana DEX pools (Raydium) of xStocks and Ondo tokens: on-chain prices and depth are the whole signal; every checkpoint's readings are sealed on Solana devnet (Memo, SHA-256) before Monday's open, so a reading cannot be tuned after the fact | [Live Tape](https://weekend-tape.vercel.app/live), seals on [`/monday`](https://weekend-tape.vercel.app/monday), `npm run verify-seal` |
 | Design and demo | One question answered on one page; share card for each Monday; embeddable widget | [`docs/DEMO.md`](DEMO.md), [/notes](https://weekend-tape.vercel.app/notes) |

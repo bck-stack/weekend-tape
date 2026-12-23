@@ -82,7 +82,7 @@ function liveCallsHtml(snapshot: LiveTapeSnapshot): string {
         <thead><tr><th>Token</th><th class="num hide-sm">Friday close</th><th class="num">Solana-implied open</th><th class="num">Implied gap</th><th></th></tr></thead>
         <tbody>${rows}</tbody>
       </table></div>
-      <p class="metric-sub" style="margin:8px 0 0;">Live from CoinGecko pool prices, refreshed every 15 minutes. Scored automatically against the real open; the result appears here after Monday 09:30 ET.</p>
+      <p class="metric-sub" style="margin:8px 0 0;">From CoinGecko pool prices, refreshed every 6 hours. Scored automatically against the real open; the result appears here after Monday 09:30 ET.</p>
     </div>`;
 }
 

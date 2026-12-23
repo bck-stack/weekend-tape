@@ -1,12 +1,12 @@
 # Weekend Tape Architecture
 
-Weekend Tape is written as a self-contained **Cloudflare Worker** (D1 storage, PNG cards via **@resvg/resvg-wasm**) that runs unchanged under `wrangler dev`. The public site runs the same handler on **Vercel** with a **Turso** (libSQL) database and a 15-minute refresh; see [Production hosting](#production-hosting).
+Weekend Tape is written as a self-contained **Cloudflare Worker** (D1 storage, PNG cards via **@resvg/resvg-wasm**) that runs unchanged under `wrangler dev`. The public site runs the same handler on **Vercel** with a **Turso** (libSQL) database and a six-hour refresh; see [Production hosting](#production-hosting).
 
 ## System Flow
 
 ```mermaid
 flowchart LR
-  CG["CoinGecko Onchain API (Pro / Demo / Public)"] --> SYNC["Protected Sync (15-min refresh, CRON_SECRET / x-admin-token)"]
+  CG["CoinGecko Onchain API (Pro / Demo / Public)"] --> SYNC["Protected Sync (6-hour refresh, CRON_SECRET / x-admin-token)"]
   YF["Yahoo Finance v8 Daily Chart API"] --> SYNC
   CAL["NYSE Calendar (09:30-16:00 ET, Holidays, Half-Days)"] --> ENG["Checkpoint & Zero-Lookahead Metrics Engine"]
   SYNC --> D1["TAPE_DB (D1 locally, Turso in production)"]
@@ -39,15 +39,16 @@ The code is a Cloudflare Worker and runs unchanged under `wrangler dev` (local D
 - [`vercel/entry.ts`](../vercel/entry.ts) turns Vercel's Node.js request into the Worker's `fetch(Request)` call and back, streaming the response.
 - [`vercel/d1.ts`](../vercel/d1.ts) gives the code the D1 calls it uses (`prepare().bind().all/first/run`, `batch`) on top of a Turso (libSQL, SQLite-compatible) database, so every query and migration is the same SQL.
 - [`vercel/build.mjs`](../vercel/build.mjs) bundles it with esbuild into Vercel's Build Output format; [`vercel/migrate.mjs`](../vercel/migrate.mjs) applies `migrations/*.sql` to Turso once each.
-- The 15-minute refresh is `GET /api/cron/sync` with `Authorization: Bearer $CRON_SECRET`. Vercel's Hobby plan allows one cron a day, so Vercel calls it daily at 12:00 UTC as a fallback and an external timer on an always-on Linux host calls it every 15 minutes.
+- The six-hour refresh is `GET /api/cron/sync` with `Authorization: Bearer $CRON_SECRET`. Vercel's Hobby plan allows one cron a day, so Vercel calls it daily at 12:00 UTC as a fallback and an external timer on an always-on Linux host calls it at 00:15, 06:15, 12:15 and 18:15 UTC. Every weekend checkpoint is read and sealed before the open at these times.
+- [`vercel/edge-cache.ts`](../vercel/edge-cache.ts) lets Vercel's CDN answer repeat page views for 5 to 30 minutes (images longer), so they do not run the function again.
 
-Measured load for a month: about 2,900 refreshes and a few thousand page views, roughly 0.3 million rows written and 13 million rows read on Turso (free tier: 10 million and 500 million).
+Measured load for a month at the earlier 15-minute rate: about 2,900 refreshes and a few thousand page views, roughly 0.3 million rows written and 13 million rows read on Turso (free tier: 10 million and 500 million).
 
 ## Keeping requests cheap
 
 Each refresh and page view is kept small, which mattered on the Cloudflare Free plan (a few milliseconds of CPU per request) and keeps database writes low on any host. Four rules (measured with `wrangler tail` on the Worker):
 
-- **The 15-minute refresh re-scores only recent weekends.** A weekend's score never changes once its Friday close and Monday open are stored, so the cron re-evaluates the weekends that closed in the last 16 days (plus the live one) and reads candles from a day before the earliest of them. The full six-month rebuild (`POST /api/sync?full=1`) is a one-off backfill.
+- **The regular refresh re-scores only recent weekends.** A weekend's score never changes once its Friday close and Monday open are stored, so the cron re-evaluates the weekends that closed in the last 16 days (plus the live one) and reads candles from a day before the earliest of them. The full six-month rebuild (`POST /api/sync?full=1`) is a one-off backfill.
 - **The live table reads one week of candles, not six months.** It needs only the Friday close candle and the hours since.
 - **Unchanged rows are not rewritten.** Every upsert ends with a `WHERE ... IS NOT excluded...` guard, so re-sending the same candles, daily bars or weekend scores writes nothing; only new candles and changed scores count as writes.
 - **Expensive results are computed once and kept in the database** (`computed_cache`, migration `0002`): leaderboard summaries for 30 minutes, the live table for 5 minutes, the overnight study for 3 hours, and each Monday card PNG until the note is rewritten. If the cache cannot be read, the page computes the answer directly.

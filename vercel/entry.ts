@@ -8,6 +8,7 @@ import { handleRequest, runScheduledSync, type Env } from "../src/index.js";
 import { reportResponse, sentryOptions } from "../src/observability.js";
 import { createTursoD1 } from "./d1.js";
 import { withDeadline } from "./deadline-fetch.js";
+import { withEdgeCache } from "./edge-cache.js";
 import { toNodeHandler } from "./node-handler.js";
 
 const RELEASE = "weekend-tape@0.1.0";
@@ -53,7 +54,7 @@ export async function handleVercelRequest(request: Request, runtimeEnv: Env = en
       const run = await runScheduledSync(runtimeEnv, false);
       return Response.json({ ok: true, run });
     }
-    return reportResponse(request, await handleRequest(request, runtimeEnv));
+    return withEdgeCache(request, reportResponse(request, await handleRequest(request, runtimeEnv)));
   } catch (caught) {
     Sentry.captureException(caught);
     return new Response("Something went wrong on our side. Please try again in a minute.", {

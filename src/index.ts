@@ -105,9 +105,9 @@ export function buildClients(env: Env): {
   };
 }
 
-/** The refresh runs every 15 minutes; a longer silence means the external timer stopped or failed.
+/** The refresh runs every 6 hours; a longer silence means the external timer stopped or failed.
  * Not exported: the Workers runtime treats every named export of the entry module as an entrypoint. */
-const REFRESH_GAP_ALERT_MINUTES = 45;
+const REFRESH_GAP_ALERT_MINUTES = 7 * 60;
 
 /** Minutes since the previous sync finished when that is longer than the alert limit, else null. */
 export async function checkRefreshGap(store: Pick<TapeStore, "listSyncRuns">, nowMs = Date.now()): Promise<number | null> {
@@ -116,7 +116,7 @@ export async function checkRefreshGap(store: Pick<TapeStore, "listSyncRuns">, no
     const gapMinutes = previous ? (nowMs - Date.parse(previous.finishedAt)) / 60_000 : null;
     if (gapMinutes === null || !(gapMinutes > REFRESH_GAP_ALERT_MINUTES)) return null;
     captureError(
-      new Error(`Data refresh gap: the previous sync finished ${Math.round(gapMinutes)} minutes ago (expected every 15)`),
+      new Error(`Data refresh gap: the previous sync finished ${Math.round(gapMinutes)} minutes ago (expected every 360)`),
       "index.ts:refresh-gap",
       "error"
     );
@@ -228,7 +228,7 @@ async function loadWeekendCounts(env: Env, store: TapeStore): Promise<{ readings
 const LIVE_CACHE_SECONDS = 5 * 60;
 const CARD_CACHE_SECONDS = 30 * 24 * 60 * 60;
 
-/** The live table changes only when the 15-minute sync lands, so a five-minute copy is enough. */
+/** The live table changes only when the six-hour sync lands, so a five-minute copy is enough. */
 async function loadLiveSnapshot(env: Env, store: TapeStore) {
   return cachedResult(env.TAPE_DB, "live:v1", LIVE_CACHE_SECONDS, () => buildLiveTapeSnapshot(store));
 }
