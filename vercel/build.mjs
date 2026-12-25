@@ -1,7 +1,7 @@
 // Builds the Vercel output (Build Output API v3) from the Worker source.
 // Usage: node vercel/build.mjs   then   npx vercel deploy --prebuilt --prod
 import { build } from "esbuild";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -11,6 +11,23 @@ const fn = path.join(out, "functions", "index.func");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(fn, { recursive: true });
 
+// The PNG renderer and its fonts are 3 MB. As separate files they are read as plain bytes, instead of
+// being parsed as a long text string inside the bundle on every cold start.
+const assetFiles = {
+  name: "asset-files",
+  setup(b) {
+    b.onLoad({ filter: /\.(wasm|ttf)$/ }, (args) => {
+      const name = path.basename(args.path);
+      copyFileSync(args.path, path.join(fn, name));
+      return {
+        loader: "js",
+        contents: `import { readFileSync } from "node:fs";
+export default new Uint8Array(readFileSync(new URL(${JSON.stringify("./" + name)}, __assetBase)));`,
+      };
+    });
+  },
+};
+
 await build({
   entryPoints: [path.join(root, "vercel", "entry.ts")],
   outfile: path.join(fn, "index.mjs"),
@@ -19,8 +36,8 @@ await build({
   format: "esm",
   target: "node22",
   alias: { "@sentry/cloudflare": path.join(root, "vercel", "sentry-shim.ts") },
-  loader: { ".wasm": "binary", ".ttf": "binary" },
-  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+  plugins: [assetFiles],
+  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url); const __assetBase = import.meta.url;" },
   logLevel: "warning",
 });
 

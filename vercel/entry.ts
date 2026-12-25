@@ -41,7 +41,8 @@ function buildEnv(): Env {
 }
 
 const env = buildEnv();
-Sentry.init(sentryOptions(env, RELEASE));
+// Errors only, no tracing: the hooks that instrument other modules at load time just slow the cold start.
+Sentry.init({ ...sentryOptions(env, RELEASE), enableRuntimeChannelInjection: false });
 
 export async function handleVercelRequest(request: Request, runtimeEnv: Env = env): Promise<Response> {
   const url = new URL(request.url);
